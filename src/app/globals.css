@@ -8,9 +8,14 @@
   --primary: #1e3a5f;
   --primary-hover: #294d78;
   --accent: #e8eff7;
+  --accent-foreground: #1e3a5f;
+  --accent-border: #dbeafe;
+  --accent-indicator: #3b82f6;
 
   --surface: #ffffff;
+  --surface-subtle: #f1f5f9;
   --border: #e2e8f0;
+  --border-hover: #bfdbfe;
   --muted: #64748b;
 }
 
@@ -21,9 +26,14 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-border: var(--accent-border);
+  --color-accent-indicator: var(--accent-indicator);
 
   --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
   --color-border: var(--border);
+  --color-border-hover: var(--border-hover);
   --color-muted: var(--muted);
 
   --font-sans: var(--font-geist-sans);
