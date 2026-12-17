@@ -36,7 +36,7 @@ export default function Home() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10"
         >
-          <div className="absolute -top-24 left-1/2 h-[28rem] w-[56rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
+          <div className="absolute -top-24 left-1/2 h-112 w-[56rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
           <div className="absolute -right-24 top-40 h-72 w-72 rounded-full bg-accent blur-3xl" />
           <div
             className="absolute inset-0 opacity-[0.35]"

@@ -22,13 +22,11 @@ const EXAM_LABELS: Record<ExamCategory, string> = {
 
 const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   reviewed: "Reviewed",
-  draft: "Draft",
   unreviewed: "Unreviewed",
 };
 
 const REVIEW_STATUS_STYLES: Record<ReviewStatus, string> = {
   reviewed: "border-accent-border bg-accent text-primary",
-  draft: "border-border bg-surface-subtle text-foreground",
   unreviewed: "border-border bg-background text-muted",
 };
 

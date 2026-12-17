@@ -6,6 +6,7 @@ export type {
   ExamUnitCoverage,
   Material,
   MaterialType,
+  PublicationStatus,
   ReviewStatus,
   Subject,
   Unit,
@@ -13,3 +14,14 @@ export type {
   UnitPortion,
   YoutubeResource,
 } from "./subject";
+
+export type {
+  DbExamCategory,
+  DbMaterialType,
+  DbPublicationStatus,
+  DbReviewStatus,
+  MaterialRow,
+  SubjectRow,
+  UnitRow,
+  YoutubeResourceRow,
+} from "./database";

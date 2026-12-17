@@ -167,7 +167,7 @@ const SUBJECTS: Subject[] = [
         description:
           "Placeholder slot for consolidated semester reference material. No file linked yet.",
         examCategory: "semester",
-        reviewStatus: "draft",
+        reviewStatus: "unreviewed",
         href: undefined,
       },
     ],
@@ -281,7 +281,7 @@ const SUBJECTS: Subject[] = [
         description:
           "Placeholder slot for consolidated semester reference material. No file linked yet.",
         examCategory: "semester",
-        reviewStatus: "draft",
+        reviewStatus: "unreviewed",
         href: undefined,
       },
     ],
@@ -395,7 +395,7 @@ const SUBJECTS: Subject[] = [
         description:
           "Placeholder slot for consolidated semester reference material. No file linked yet.",
         examCategory: "semester",
-        reviewStatus: "draft",
+        reviewStatus: "unreviewed",
         href: undefined,
       },
     ],

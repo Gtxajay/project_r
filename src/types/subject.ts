@@ -6,7 +6,9 @@ export type ExamCategory = "cat1" | "cat2" | "semester" | "unit" | "preparation"
 
 export type ExamType = "cat1" | "cat2" | "semester";
 
-export type ReviewStatus = "draft" | "reviewed" | "unreviewed";
+export type ReviewStatus = "reviewed" | "unreviewed";
+
+export type PublicationStatus = "draft" | "pending_review" | "published";
 
 export type UnitPortion = "full" | "first-half" | "second-half";
 
@@ -47,7 +49,7 @@ export interface Subject {
   name: string;
   category: string;
   semester: number;
-  academicYear: "2026–27";
+  academicYear: string;
   description: string;
   units: Unit[];
   materials: Material[];
