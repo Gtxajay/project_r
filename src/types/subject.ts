@@ -30,6 +30,7 @@ export interface Material {
   unitNumber?: UnitNumber;
   reviewStatus: ReviewStatus;
   lastUpdated?: string;
+  storagePath?: string;
   href?: string;
 }
 

@@ -1,3 +1,4 @@
+import { isValidStoragePath } from "@/lib/storage/paths";
 import type { ExamCategory, Material, MaterialType, ReviewStatus } from "@/types/subject";
 
 interface MaterialCardProps {
@@ -34,6 +35,8 @@ export function MaterialCard({ material }: MaterialCardProps) {
   const scopeLabel = material.unitNumber
     ? `Unit ${material.unitNumber} · ${EXAM_LABELS[material.examCategory]}`
     : EXAM_LABELS[material.examCategory];
+  const hasValidPdf = isValidStoragePath(material.storagePath);
+  const hasExternalUrl = Boolean(material.href);
 
   return (
     <article className="flex flex-col justify-between rounded-xl border border-border bg-surface p-6 transition hover:border-border-hover">
@@ -70,16 +73,43 @@ export function MaterialCard({ material }: MaterialCardProps) {
             : "Awaiting verified file"}
         </span>
 
-        {material.href ? (
-          <a
-            href={material.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-md font-semibold text-primary transition hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <span>Open resource</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+        {hasValidPdf || hasExternalUrl ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {hasValidPdf && (
+              <>
+                <a
+                  href={`/materials/${material.id}/file`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span>View PDF</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+                <a
+                  href={`/materials/${material.id}/file?download=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span>Download</span>
+                  <span aria-hidden="true">↓</span>
+                </a>
+              </>
+            )}
+
+            {hasExternalUrl && (
+              <a
+                href={material.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md font-semibold text-primary underline decoration-border underline-offset-4 transition hover:text-primary-hover hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span>External resource</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            )}
+          </div>
         ) : (
           <span className="font-medium text-muted">Not yet linked</span>
         )}

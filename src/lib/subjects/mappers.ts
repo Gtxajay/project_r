@@ -62,6 +62,7 @@ export function mapMaterial(
   row: MaterialRow,
   unitNumberById: ReadonlyMap<string, UnitNumber>,
 ): Material {
+
   const unitNumber =
     row.unit_id !== null ? unitNumberById.get(row.unit_id) : undefined;
 
@@ -74,6 +75,7 @@ export function mapMaterial(
     unitNumber,
     reviewStatus: row.review_status,
     lastUpdated: row.last_updated ?? undefined,
+    storagePath: row.storage_path ?? undefined,
     href: toHttpUrl(row.external_url),
   };
 }
