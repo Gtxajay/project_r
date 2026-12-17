@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MaterialCard } from "@/components/materials/MaterialCard";
-import {
-  getAllSubjects,
-  getExamCoverage,
-  getExamUnits,
-  getSubjectBySlug,
-} from "@/data/subjects";
+import { getExamCoverage, getExamUnits } from "@/data/subjects";
+import { getPublishedSubjectBySlug } from "@/lib/subjects/queries";
 import type { ExamType, Material, UnitPortion } from "@/types/subject";
+
+export const dynamic = "force-dynamic";
 
 interface SubjectPageProps {
   params: Promise<{ subject: string }>;
@@ -20,17 +18,11 @@ const PORTION_LABELS: Record<UnitPortion, string> = {
   "second-half": "Second half",
 };
 
-export function generateStaticParams(): { subject: string }[] {
-  return getAllSubjects().map((subject) => ({
-    subject: subject.slug,
-  }));
-}
-
 export async function generateMetadata({
   params,
 }: SubjectPageProps): Promise<Metadata> {
   const { subject: slug } = await params;
-  const subject = getSubjectBySlug(slug);
+  const subject = await getPublishedSubjectBySlug(slug);
 
   if (!subject) {
     return {
@@ -92,7 +84,7 @@ function MaterialGroupSection({
 
 export default async function SubjectDetailPage({ params }: SubjectPageProps) {
   const { subject: slug } = await params;
-  const subject = getSubjectBySlug(slug);
+  const subject = await getPublishedSubjectBySlug(slug);
 
   if (!subject) {
     notFound();
@@ -226,24 +218,30 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                     {coverage.summary}
                   </p>
 
-                  <ul className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-muted">
-                    {coveredUnits.map(({ unit, portion }) => (
-                      <li
-                        key={`${exam}-${unit.number}`}
-                        className="flex items-start justify-between gap-3"
-                      >
-                        <span>
-                          <span className="font-medium text-foreground">
-                            Unit {unit.number}:
-                          </span>{" "}
-                          {unit.title}
-                        </span>
-                        <span className="shrink-0 rounded-md bg-background px-2 py-0.5 text-xs font-medium text-muted">
-                          {PORTION_LABELS[portion]}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  {coveredUnits.length > 0 ? (
+                    <ul className="mt-4 space-y-2 border-t border-border pt-4 text-sm text-muted">
+                      {coveredUnits.map(({ unit, portion }) => (
+                        <li
+                          key={`${exam}-${unit.number}`}
+                          className="flex items-start justify-between gap-3"
+                        >
+                          <span>
+                            <span className="font-medium text-foreground">
+                              Unit {unit.number}:
+                            </span>{" "}
+                            {unit.title}
+                          </span>
+                          <span className="shrink-0 rounded-md bg-background px-2 py-0.5 text-xs font-medium text-muted">
+                            {PORTION_LABELS[portion]}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-4 border-t border-border pt-4 text-sm text-muted">
+                      No units published for this exam portion yet.
+                    </p>
+                  )}
                 </article>
               );
             })}
@@ -296,125 +294,133 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
             </p>
           </div>
 
-          <div className="space-y-6">
-            {subject.units.map((unit) => {
-              const unitMaterials = subject.materials.filter(
-                (material) => material.unitNumber === unit.number,
-              );
-              const unitVideos = subject.youtubeResources.filter(
-                (resource) => resource.unitNumber === unit.number,
-              );
+          {subject.units.length > 0 ? (
+            <div className="space-y-6">
+              {subject.units.map((unit) => {
+                const unitMaterials = subject.materials.filter(
+                  (material) => material.unitNumber === unit.number,
+                );
+                const unitVideos = subject.youtubeResources.filter(
+                  (resource) => resource.unitNumber === unit.number,
+                );
 
-              return (
-                <article
-                  key={unit.number}
-                  className="rounded-xl border border-border bg-surface p-6 sm:p-7"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="inline-flex rounded-md bg-accent px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
-                      Unit {unit.number}
-                    </span>
-
-                    {unit.isSample && (
-                      <span className="inline-flex rounded-full border border-accent-border bg-accent/60 px-3 py-0.5 text-xs font-medium text-primary">
-                        Sample content
+                return (
+                  <article
+                    key={unit.number}
+                    className="rounded-xl border border-border bg-surface p-6 sm:p-7"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="inline-flex rounded-md bg-accent px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
+                        Unit {unit.number}
                       </span>
-                    )}
-                  </div>
 
-                  <h3 className="mt-4 text-xl font-bold text-foreground">
-                    {unit.title}
-                  </h3>
-
-                  <p className="mt-2 text-sm leading-6 text-muted">
-                    {unit.summary}
-                  </p>
-
-                  <div className="mt-6 grid gap-6 border-t border-border pt-5 md:grid-cols-2">
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                        Important Topics
-                      </h4>
-                      {unit.importantTopics.length > 0 ? (
-                        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">
-                          {unit.importantTopics.map((topic) => (
-                            <li key={topic}>{topic}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="mt-3 text-sm text-muted">
-                          Unit topic breakdown has not been added yet.
-                        </p>
+                      {unit.isSample && (
+                        <span className="inline-flex rounded-full border border-accent-border bg-accent/60 px-3 py-0.5 text-xs font-medium text-primary">
+                          Sample content
+                        </span>
                       )}
                     </div>
 
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                        Diagram &amp; Flow Notes
-                      </h4>
-                      {unit.diagramNotes.length > 0 ? (
-                        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">
-                          {unit.diagramNotes.map((note) => (
-                            <li key={note}>{note}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="mt-3 text-sm text-muted">
-                          Architecture diagrams and process flow notes for Unit{" "}
-                          {unit.number} will be listed here when available.
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                    <h3 className="mt-4 text-xl font-bold text-foreground">
+                      {unit.title}
+                    </h3>
 
-                  <div className="mt-6 border-t border-border pt-5">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                      Related Resources
-                    </h4>
+                    <p className="mt-2 text-sm leading-6 text-muted">
+                      {unit.summary}
+                    </p>
 
-                    {unitMaterials.length > 0 || unitVideos.length > 0 ? (
-                      <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                        {unitMaterials.map((material) => (
-                          <MaterialCard key={material.id} material={material} />
-                        ))}
-                        {unitVideos.map((video) => (
-                          <article
-                            key={video.id}
-                            className="rounded-xl border border-border bg-background p-5"
-                          >
-                            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                              Video Resource
-                            </p>
-                            <h5 className="mt-1.5 font-semibold text-foreground">
-                              {video.title}
-                            </h5>
-                            <p className="mt-1.5 text-sm text-muted">
-                              {video.description}
-                            </p>
-                            {video.href && (
-                              <a
-                                href={video.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
-                              >
-                                Watch video <span aria-hidden="true">↗</span>
-                              </a>
-                            )}
-                          </article>
-                        ))}
+                    <div className="mt-6 grid gap-6 border-t border-border pt-5 md:grid-cols-2">
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                          Important Topics
+                        </h4>
+                        {unit.importantTopics.length > 0 ? (
+                          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">
+                            {unit.importantTopics.map((topic) => (
+                              <li key={topic}>{topic}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-3 text-sm text-muted">
+                            Unit topic breakdown has not been added yet.
+                          </p>
+                        )}
                       </div>
-                    ) : (
-                      <p className="mt-2 text-sm text-muted">
-                        No unit-specific PDFs, notes, or video links are
-                        attached to Unit {unit.number} yet.
-                      </p>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                          Diagram &amp; Flow Notes
+                        </h4>
+                        {unit.diagramNotes.length > 0 ? (
+                          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">
+                            {unit.diagramNotes.map((note) => (
+                              <li key={note}>{note}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-3 text-sm text-muted">
+                            Architecture diagrams and process flow notes for
+                            Unit {unit.number} will be listed here when
+                            available.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-6 border-t border-border pt-5">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                        Related Resources
+                      </h4>
+
+                      {unitMaterials.length > 0 || unitVideos.length > 0 ? (
+                        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                          {unitMaterials.map((material) => (
+                            <MaterialCard
+                              key={material.id}
+                              material={material}
+                            />
+                          ))}
+                          {unitVideos.map((video) => (
+                            <article
+                              key={video.id}
+                              className="rounded-xl border border-border bg-background p-5"
+                            >
+                              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                                Video Resource
+                              </p>
+                              <h5 className="mt-1.5 font-semibold text-foreground">
+                                {video.title}
+                              </h5>
+                              <p className="mt-1.5 text-sm text-muted">
+                                {video.description}
+                              </p>
+                              {video.href && (
+                                <a
+                                  href={video.href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
+                                >
+                                  Watch video <span aria-hidden="true">↗</span>
+                                </a>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-sm text-muted">
+                          No unit-specific PDFs, notes, or video links are
+                          attached to Unit {unit.number} yet.
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptySectionState message="Unit outlines for this subject have not been published yet." />
+          )}
         </section>
 
         {/* Preparation Notes */}

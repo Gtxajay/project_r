@@ -1,5 +1,7 @@
 import { SubjectSearch } from "@/components/subjects/SubjectSearch";
-import { getAllSubjects } from "@/data/subjects";
+import { getPublishedSubjects } from "@/lib/subjects/queries";
+
+export const dynamic = "force-dynamic";
 
 const features = [
   {
@@ -24,8 +26,8 @@ const features = [
   },
 ];
 
-export default function Home() {
-  const subjects = getAllSubjects();
+export default async function Home() {
+  const subjects = await getPublishedSubjects();
 
   return (
     <>
@@ -36,7 +38,7 @@ export default function Home() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10"
         >
-          <div className="absolute -top-24 left-1/2 h-112 w-[56rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
+          <div className="absolute -top-24 left-1/2 h-112 w-4xl -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
           <div className="absolute -right-24 top-40 h-72 w-72 rounded-full bg-accent blur-3xl" />
           <div
             className="absolute inset-0 opacity-[0.35]"
@@ -174,7 +176,19 @@ export default function Home() {
             </p>
           </div>
 
-          <SubjectSearch subjects={subjects} />
+          {subjects.length > 0 ? (
+            <SubjectSearch subjects={subjects} />
+          ) : (
+            <div className="rounded-xl border border-border bg-background px-6 py-12 text-center">
+              <p className="text-base font-medium text-foreground">
+                No published subjects are available right now.
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                Subjects and study materials will appear here once they are
+                reviewed and published for the semester.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 

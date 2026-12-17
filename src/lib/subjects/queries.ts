@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { mapSubject } from "@/lib/subjects/mappers";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type {
@@ -66,9 +67,8 @@ export async function getPublishedSubjects(): Promise<Subject[]> {
   return rows.map((row) => mapSubject(row, [], [], []));
 }
 
-export async function getPublishedSubjectBySlug(
-  slug: string,
-): Promise<Subject | null> {
+export const getPublishedSubjectBySlug = cache(
+  async (slug: string): Promise<Subject | null> => {
   if (!SLUG_PATTERN.test(slug)) {
     return null;
   }
@@ -175,4 +175,4 @@ export async function getPublishedSubjectBySlug(
   }
 
   return mapSubject(subjectRow, unitRows, materialRows, youtubeRows);
-}
+});
