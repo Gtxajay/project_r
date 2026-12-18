@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdminSignOutButton } from "@/components/auth/AdminSignOutButton";
 import { Logo } from "@/components/brand/Logo";
@@ -55,9 +55,52 @@ function isNavActive(pathname: string, href: string): boolean {
 
 export function AdminShell({ userEmail, children }: AdminShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpQuery, setJumpQuery] = useState("");
+  const [jumpIndex, setJumpIndex] = useState(0);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const jumpInputRef = useRef<HTMLInputElement>(null);
+
+  const jumpTargets = [
+    ...NAV_ITEMS.map((item) => ({
+      href: item.href,
+      label: item.title,
+      hint: "Admin page",
+    })),
+    { href: "/", label: "Public Homepage", hint: "Public site" },
+    { href: "/subjects", label: "Public Subject Catalog", hint: "Public site" },
+  ];
+
+  const filteredJumpTargets = jumpTargets.filter((target) =>
+    `${target.label} ${target.hint} ${target.href}`
+      .toLowerCase()
+      .includes(jumpQuery.trim().toLowerCase()),
+  );
+  const clampedJumpIndex =
+    filteredJumpTargets.length > 0
+      ? Math.min(jumpIndex, filteredJumpTargets.length - 1)
+      : -1;
+
+  useEffect(() => {
+    function handleGlobalKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setJumpOpen((prev) => !prev);
+      }
+    }
+
+    document.addEventListener("keydown", handleGlobalKeyDown);
+    return () => document.removeEventListener("keydown", handleGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!jumpOpen) return;
+    const timer = window.setTimeout(() => jumpInputRef.current?.focus(), 10);
+    return () => window.clearTimeout(timer);
+  }, [jumpOpen]);
 
   const activeItem =
     NAV_ITEMS.find((item) => isNavActive(pathname, item.href)) ?? NAV_ITEMS[0];
@@ -239,6 +282,17 @@ export function AdminShell({ userEmail, children }: AdminShellProps) {
             </div>
 
             <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setJumpOpen(true)}
+                aria-label="Quick jump to admin pages (Ctrl+K)"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-muted transition hover:border-border-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span>Jump</span>
+                <kbd className="rounded border border-border bg-surface px-1 py-0.5 font-mono text-[10px]">
+                  ⌘K
+                </kbd>
+              </button>
               <span className="hidden text-xs font-medium text-muted sm:inline">
                 {userEmail ?? "Administrator"}
               </span>
@@ -251,6 +305,112 @@ export function AdminShell({ userEmail, children }: AdminShellProps) {
           {children}
         </div>
       </div>
+
+      {jumpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/40 px-4 pt-20 backdrop-blur-xs"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setJumpOpen(false);
+              setJumpQuery("");
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick jump between admin pages"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setJumpOpen(false);
+                setJumpQuery("");
+              } else if (
+                event.key === "ArrowDown" &&
+                filteredJumpTargets.length > 0
+              ) {
+                event.preventDefault();
+                setJumpIndex((prev) => (prev + 1) % filteredJumpTargets.length);
+              } else if (
+                event.key === "ArrowUp" &&
+                filteredJumpTargets.length > 0
+              ) {
+                event.preventDefault();
+                setJumpIndex(
+                  (prev) =>
+                    (prev - 1 + filteredJumpTargets.length) %
+                    filteredJumpTargets.length,
+                );
+              } else if (
+                event.key === "Enter" &&
+                clampedJumpIndex >= 0 &&
+                filteredJumpTargets[clampedJumpIndex]
+              ) {
+                event.preventDefault();
+                const target = filteredJumpTargets[clampedJumpIndex];
+                setJumpOpen(false);
+                setJumpQuery("");
+                router.push(target.href);
+              }
+            }}
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface shadow-md animate-fade-up"
+          >
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <input
+                ref={jumpInputRef}
+                type="search"
+                value={jumpQuery}
+                onChange={(event) => {
+                  setJumpQuery(event.target.value);
+                  setJumpIndex(0);
+                }}
+                placeholder="Jump to admin page..."
+                aria-label="Filter admin pages"
+                className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setJumpOpen(false);
+                  setJumpQuery("");
+                }}
+                className="rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-semibold text-muted"
+              >
+                Esc
+              </button>
+            </div>
+
+            <ul className="max-h-72 space-y-1 overflow-y-auto p-2">
+              {filteredJumpTargets.map((target, idx) => (
+                <li key={target.href}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setJumpIndex(idx)}
+                    onClick={() => {
+                      setJumpOpen(false);
+                      setJumpQuery("");
+                      router.push(target.href);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition ${
+                      idx === clampedJumpIndex
+                        ? "bg-accent font-semibold text-primary"
+                        : "text-foreground hover:bg-surface-subtle"
+                    }`}
+                  >
+                    <span>{target.label}</span>
+                    <span className="text-xs text-muted">{target.hint}</span>
+                  </button>
+                </li>
+              ))}
+              {filteredJumpTargets.length === 0 && (
+                <li className="px-4 py-6 text-center text-sm text-muted">
+                  No matching pages.
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

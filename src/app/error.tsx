@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
 import { Badge, Button, Card, Container, buttonClasses } from "@/components/ui";
 
 export default function Error({
@@ -13,6 +14,10 @@ export default function Error({
     <section className="py-20 sm:py-28">
       <Container className="max-w-xl text-center">
         <Card className="p-8 shadow-sm sm:p-10">
+          <div className="mb-5 flex justify-center">
+            <Logo variant="dark" size="sm" showWordmark={false} href="/" />
+          </div>
+
           <Badge variant="accent">Unable to Load Resource</Badge>
 
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -30,8 +35,15 @@ export default function Error({
             </Button>
 
             <Link
-              href="/"
+              href="/subjects"
               className={buttonClasses({ variant: "secondary", size: "md" })}
+            >
+              Browse Subjects
+            </Link>
+
+            <Link
+              href="/"
+              className={buttonClasses({ variant: "ghost", size: "md" })}
             >
               Back to Home
             </Link>

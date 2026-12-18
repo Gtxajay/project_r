@@ -52,7 +52,102 @@ function assertBelongsToSubject(
   }
 }
 
-export async function getPublishedSubjects(): Promise<Subject[]> {
+export interface CommandPaletteSubject {
+  slug: string;
+  name: string;
+  category: string;
+  semester: number;
+}
+
+export interface CommandPaletteMaterial {
+  id: string;
+  title: string;
+  type: DbMaterialType;
+  examCategory: DbExamCategory;
+  subjectSlug: string;
+  subjectName: string;
+}
+
+export interface CommandPaletteData {
+  subjects: CommandPaletteSubject[];
+  materials: CommandPaletteMaterial[];
+}
+
+export const getCommandPaletteData = cache(
+  async (): Promise<CommandPaletteData> => {
+    const supabase = getSupabaseServerClient();
+
+    const { data: subjectRows, error: subjectsError } = await supabase
+      .from("subjects")
+      .select("id, slug, name, category, semester")
+      .eq("is_published", true)
+      .eq("is_sample", false)
+      .order("semester", { ascending: true })
+      .order("name", { ascending: true })
+      .returns<
+        Pick<SubjectRow, "id" | "slug" | "name" | "category" | "semester">[]
+      >();
+
+    if (subjectsError) {
+      throw new Error(
+        `Failed to fetch subjects for search: ${subjectsError.message}`,
+      );
+    }
+
+    const subjects = subjectRows ?? [];
+    if (subjects.length === 0) {
+      return { subjects: [], materials: [] };
+    }
+
+    const subjectsById = new Map(
+      subjects.map((subject) => [subject.id, subject] as const),
+    );
+
+    const { data: materialRows, error: materialsError } = await supabase
+      .from("materials")
+      .select("id, subject_id, title, type, exam_category")
+      .in("subject_id", Array.from(subjectsById.keys()))
+      .eq("publication_status", "published")
+      .order("title", { ascending: true })
+      .returns<
+        Pick<
+          MaterialRow,
+          "id" | "subject_id" | "title" | "type" | "exam_category"
+        >[]
+      >();
+
+    if (materialsError) {
+      throw new Error(
+        `Failed to fetch materials for search: ${materialsError.message}`,
+      );
+    }
+
+    return {
+      subjects: subjects.map(({ slug, name, category, semester }) => ({
+        slug,
+        name,
+        category,
+        semester,
+      })),
+      materials: (materialRows ?? []).flatMap((row) => {
+        const subject = subjectsById.get(row.subject_id);
+        if (!subject) return [];
+        return [
+          {
+            id: row.id,
+            title: row.title,
+            type: row.type,
+            examCategory: row.exam_category,
+            subjectSlug: subject.slug,
+            subjectName: subject.name,
+          },
+        ];
+      }),
+    };
+  },
+);
+
+export const getPublishedSubjects = cache(async (): Promise<Subject[]> => {
   const supabase = getSupabaseServerClient();
 
   const { data, error } = await supabase
@@ -78,7 +173,7 @@ export async function getPublishedSubjects(): Promise<Subject[]> {
   }
 
   return rows.map((row) => mapSubject(row, [], [], []));
-}
+});
 
 export const getPublishedSubjectBySlug = cache(
   async (slug: string): Promise<Subject | null> => {
@@ -190,7 +285,7 @@ export const getPublishedSubjectBySlug = cache(
   return mapSubject(subjectRow, unitRows, materialRows, youtubeRows);
 });
 
-export async function getPublishedMaterialCount(): Promise<number> {
+export const getPublishedMaterialCount = cache(async (): Promise<number> => {
   const supabase = getSupabaseServerClient();
 
   const { data: publishedSubjects, error: subjectsError } = await supabase
@@ -224,11 +319,10 @@ export async function getPublishedMaterialCount(): Promise<number> {
   }
 
   return count ?? 0;
-}
+});
 
-export async function getRecentPublishedMaterials(
-  limit: number = 6,
-): Promise<RecentPublishedMaterial[]> {
+export const getRecentPublishedMaterials = cache(
+  async (limit: number = 6): Promise<RecentPublishedMaterial[]> => {
   const supabase = getSupabaseServerClient();
 
   const { data: publishedSubjects, error: subjectsError } = await supabase
@@ -298,4 +392,4 @@ export async function getRecentPublishedMaterials(
       },
     ];
   });
-}
+});

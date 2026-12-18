@@ -152,8 +152,10 @@ export async function PATCH(
       .maybeSingle<Pick<SubjectRow, "slug">>();
 
     revalidatePath("/");
+    revalidatePath("/subjects");
     if (subject?.slug) {
       revalidatePath(`/subjects/${subject.slug}`);
+      revalidatePath(`/subjects/${subject.slug}/revise`);
     }
 
     return NextResponse.json(
@@ -212,6 +214,7 @@ export async function PATCH(
     .maybeSingle<Pick<SubjectRow, "slug">>();
 
   revalidatePath("/");
+  revalidatePath("/subjects");
   if (subject?.slug) {
     revalidatePath(`/subjects/${subject.slug}`);
   }

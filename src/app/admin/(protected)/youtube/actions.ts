@@ -141,8 +141,10 @@ function mapYoutubeDbError(code: string | undefined, fallback: string): string {
 
 function revalidateYoutubePaths(slug?: string) {
   revalidatePath("/");
+  revalidatePath("/subjects");
   if (slug) {
     revalidatePath(`/subjects/${slug}`);
+    revalidatePath(`/subjects/${slug}/revise`);
   }
   revalidatePath("/admin");
   revalidatePath("/admin/youtube");

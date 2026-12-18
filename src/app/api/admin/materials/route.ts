@@ -1,6 +1,11 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { verifyAdminUser } from "@/lib/auth/require-admin";
 import { isValidStoragePath } from "@/lib/storage/paths";
+import {
+  STUDY_MATERIALS_BUCKET,
+  validateUploadedPdf,
+} from "@/lib/storage/pdf-validation";
 import type {
   DbExamCategory,
   DbMaterialType,
@@ -9,12 +14,12 @@ import type {
   UnitRow,
 } from "@/types/database";
 
-const STUDY_MATERIALS_BUCKET = "study-materials";
-const MAX_PDF_BYTES = 49 * 1024 * 1024;
-const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // %PDF-
-
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type UploadIntent = "draft" | "publish";
+
+const VALID_INTENTS: ReadonlySet<UploadIntent> = new Set(["draft", "publish"]);
 
 const VALID_MATERIAL_TYPES: ReadonlySet<DbMaterialType> = new Set([
   "pdf",
@@ -30,14 +35,6 @@ const VALID_EXAM_CATEGORIES: ReadonlySet<DbExamCategory> = new Set([
   "unit",
   "preparation",
 ]);
-
-function hasPdfSignature(buffer: ArrayBuffer): boolean {
-  if (buffer.byteLength < PDF_MAGIC_BYTES.length) {
-    return false;
-  }
-  const header = new Uint8Array(buffer, 0, PDF_MAGIC_BYTES.length);
-  return PDF_MAGIC_BYTES.every((byte, index) => header[index] === byte);
-}
 
 function jsonError(message: string, status: number): NextResponse {
   return NextResponse.json(
@@ -73,6 +70,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     formData = await request.formData();
   } catch {
     return jsonError("Invalid multipart form submission.", 400);
+  }
+
+  const intentRaw = formData.get("intent");
+  let intent: UploadIntent = "draft";
+  if (intentRaw !== null) {
+    if (typeof intentRaw !== "string") {
+      return jsonError("Invalid upload intent.", 400);
+    }
+    const trimmedIntent = intentRaw.trim();
+    if (trimmedIntent.length > 0) {
+      if (!VALID_INTENTS.has(trimmedIntent as UploadIntent)) {
+        return jsonError("Invalid upload intent.", 400);
+      }
+      intent = trimmedIntent as UploadIntent;
+    }
   }
 
   const subjectIdRaw = formData.get("subjectId");
@@ -119,42 +131,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     return jsonError("Please select a valid exam category.", 400);
   }
 
-  if (!(fileEntry instanceof File)) {
-    return jsonError("Please attach a PDF file.", 400);
-  }
-
-  if (fileEntry.size <= 0) {
-    return jsonError("The uploaded PDF file cannot be empty.", 400);
-  }
-
-  if (fileEntry.size > MAX_PDF_BYTES) {
-    return jsonError("The uploaded PDF exceeds the 49 MB limit.", 400);
-  }
-
-  if (fileEntry.type !== "application/pdf") {
-    return jsonError("Only application/pdf files are allowed.", 400);
-  }
-
-  if (!fileEntry.name.toLowerCase().endsWith(".pdf")) {
-    return jsonError("Uploaded file must have a .pdf extension.", 400);
-  }
-
-  let fileBuffer: ArrayBuffer;
-  try {
-    fileBuffer = await fileEntry.arrayBuffer();
-  } catch {
-    return jsonError("Unable to read the uploaded PDF file.", 400);
-  }
-
-  if (!hasPdfSignature(fileBuffer)) {
-    return jsonError("The uploaded file is not a valid PDF document.", 400);
+  const pdfResult = await validateUploadedPdf(fileEntry);
+  if (!pdfResult.ok) {
+    return jsonError(pdfResult.error, 400);
   }
 
   const { data: subject, error: subjectError } = await supabase
     .from("subjects")
-    .select("id, slug")
+    .select("id, slug, name")
     .eq("id", subjectId)
-    .maybeSingle<Pick<SubjectRow, "id" | "slug">>();
+    .maybeSingle<Pick<SubjectRow, "id" | "slug" | "name">>();
 
   if (subjectError) {
     console.error("Failed to verify subject during material upload.");
@@ -194,7 +180,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const { error: uploadError } = await supabase.storage
     .from(STUDY_MATERIALS_BUCKET)
-    .upload(storagePath, fileBuffer, {
+    .upload(storagePath, pdfResult.buffer, {
       contentType: "application/pdf",
       upsert: false,
     });
@@ -206,30 +192,111 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const todayDate = new Date().toISOString().slice(0, 10);
 
-  const { data: insertedMaterial, error: insertError } = await supabase
-    .from("materials")
-    .insert({
-      subject_id: subject.id,
-      unit_id: unitId,
-      title,
-      type: materialType,
-      description,
-      exam_category: examCategory,
-      review_status: "unreviewed",
-      publication_status: "draft",
-      last_updated: todayDate,
-      storage_path: storagePath,
-      external_url: null,
-    })
-    .select("id, title, review_status, publication_status")
-    .single<
-      Pick<
-        MaterialRow,
-        "id" | "title" | "review_status" | "publication_status"
-      >
-    >();
+  let savedMaterial: Pick<
+    MaterialRow,
+    "id" | "title" | "review_status" | "publication_status"
+  > | null = null;
 
-  if (insertError || !insertedMaterial) {
+  if (intent === "publish") {
+    const { data: directInserted, error: directError } = await supabase
+      .from("materials")
+      .insert({
+        subject_id: subject.id,
+        unit_id: unitId,
+        title,
+        type: materialType,
+        description,
+        exam_category: examCategory,
+        review_status: "reviewed",
+        publication_status: "published",
+        last_updated: todayDate,
+        storage_path: storagePath,
+        external_url: null,
+      })
+      .select("id, title, review_status, publication_status")
+      .maybeSingle<
+        Pick<
+          MaterialRow,
+          "id" | "title" | "review_status" | "publication_status"
+        >
+      >();
+
+    if (!directError && directInserted) {
+      savedMaterial = directInserted;
+    } else if (directError?.code === "42501") {
+      // Fallback: insert as draft/unreviewed, then review + publish via update.
+      const { data: draftRow, error: draftError } = await supabase
+        .from("materials")
+        .insert({
+          subject_id: subject.id,
+          unit_id: unitId,
+          title,
+          type: materialType,
+          description,
+          exam_category: examCategory,
+          review_status: "unreviewed",
+          publication_status: "draft",
+          last_updated: todayDate,
+          storage_path: storagePath,
+          external_url: null,
+        })
+        .select("id")
+        .maybeSingle<Pick<MaterialRow, "id">>();
+
+      if (!draftError && draftRow) {
+        const { data: publishedRow, error: publishError } = await supabase
+          .from("materials")
+          .update({
+            review_status: "reviewed",
+            publication_status: "published",
+            last_updated: todayDate,
+          })
+          .eq("id", draftRow.id)
+          .select("id, title, review_status, publication_status")
+          .maybeSingle<
+            Pick<
+              MaterialRow,
+              "id" | "title" | "review_status" | "publication_status"
+            >
+          >();
+
+        if (!publishError && publishedRow) {
+          savedMaterial = publishedRow;
+        } else {
+          await supabase.from("materials").delete().eq("id", draftRow.id);
+        }
+      }
+    }
+  } else {
+    const { data: insertedDraft, error: insertError } = await supabase
+      .from("materials")
+      .insert({
+        subject_id: subject.id,
+        unit_id: unitId,
+        title,
+        type: materialType,
+        description,
+        exam_category: examCategory,
+        review_status: "unreviewed",
+        publication_status: "draft",
+        last_updated: todayDate,
+        storage_path: storagePath,
+        external_url: null,
+      })
+      .select("id, title, review_status, publication_status")
+      .maybeSingle<
+        Pick<
+          MaterialRow,
+          "id" | "title" | "review_status" | "publication_status"
+        >
+      >();
+
+    if (!insertError && insertedDraft) {
+      savedMaterial = insertedDraft;
+    }
+  }
+
+  if (!savedMaterial) {
     console.error("Database insert failed after Storage upload; attempting cleanup.");
     const { error: cleanupError } = await supabase.storage
       .from(STUDY_MATERIALS_BUCKET)
@@ -243,16 +310,33 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    return jsonError("Failed to save material record. Upload was rolled back.", 500);
+    return jsonError(
+      intent === "publish"
+        ? "Failed to save and publish material. Upload was rolled back."
+        : "Failed to save material record. Upload was rolled back.",
+      500,
+    );
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/materials");
+
+  if (intent === "publish") {
+    revalidatePath("/");
+    revalidatePath("/subjects");
+    revalidatePath(`/subjects/${subject.slug}`);
+    revalidatePath(`/subjects/${subject.slug}/revise`);
   }
 
   return NextResponse.json(
     {
       material: {
-        id: insertedMaterial.id,
-        title: insertedMaterial.title,
-        reviewStatus: insertedMaterial.review_status,
-        publicationStatus: insertedMaterial.publication_status,
+        id: savedMaterial.id,
+        title: savedMaterial.title,
+        reviewStatus: savedMaterial.review_status,
+        publicationStatus: savedMaterial.publication_status,
+        subjectSlug: subject.slug,
+        subjectName: subject.name,
       },
     },
     {

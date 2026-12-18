@@ -3,6 +3,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { Badge, Card, Container, buttonClasses } from "@/components/ui";
 import { FEATURED_LEAD, TEAM_MEMBERS } from "@/data/team";
+import { IMPORTANT_QUESTIONS_DISCLAIMER } from "@/lib/constants/disclaimer";
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "About",
@@ -67,6 +70,7 @@ export default function AboutPage() {
                   alt={FEATURED_LEAD.imageAlt}
                   width={512}
                   height={512}
+                  sizes="(min-width: 1024px) 380px, (min-width: 768px) 340px, 280px"
                   priority
                   unoptimized
                   className="aspect-square w-full object-cover"
@@ -113,10 +117,11 @@ export default function AboutPage() {
               About {FEATURED_LEAD.name}
             </h2>
             <p className="text-base leading-7 text-muted">
-              {FEATURED_LEAD.name} leads the collection and organization of
-              academic materials across core CSE subjects so students can find
-              unit-wise notes and reference resources without sifting through
-              scattered folders.
+              {FEATURED_LEAD.name} is the mastermind behind many clever ideas, always finding creative ways to get things done without getting caught.
+              his confidence and problem-solving skills are always running at full capacity.
+
+              He also has a unique talent for predicting the future, with an impressive success rate of approximately 10%!
+
             </p>
             <p className="text-base leading-7 text-muted">
               His work centers on curating important questions aligned to CAT 1,
@@ -155,7 +160,7 @@ export default function AboutPage() {
               >
                 <div
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-[3px] bg-primary/80"
+                  className="absolute inset-x-0 top-0 h-0.75 bg-primary/80"
                 />
 
                 <div className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -164,6 +169,8 @@ export default function AboutPage() {
                     alt={member.imageAlt}
                     width={512}
                     height={512}
+                    sizes="(min-width: 1024px) 260px, (min-width: 640px) 45vw, 90vw"
+                    loading="lazy"
                     unoptimized
                     className="aspect-square w-full object-cover"
                   />
@@ -200,8 +207,7 @@ export default function AboutPage() {
             </p>
 
             <p className="mt-4 border-t border-border pt-4 text-sm font-medium text-foreground">
-              Important questions are preparation resources, not predictions of
-              the examination paper.
+              {IMPORTANT_QUESTIONS_DISCLAIMER}
             </p>
 
             <div className="mt-5">

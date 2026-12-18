@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
-import { Badge, Button, EmptyState } from "@/components/ui";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Badge, Button, EmptyState, Toast } from "@/components/ui";
 import type {
   AdminMaterialItem,
   AdminSubjectOption,
@@ -35,20 +35,64 @@ const EXAM_CATEGORY_LABELS: Record<DbExamCategory, string> = {
   preparation: "Preparation Notes",
 };
 
-const PUBLICATION_LABELS: Record<DbPublicationStatus, string> = {
-  draft: "Draft",
-  pending_review: "Pending Review",
-  published: "Published",
-};
+type StatusChipFilter =
+  | "all"
+  | "needs_review"
+  | "published"
+  | "draft"
+  | "pending_review";
 
-const PUBLICATION_BADGE_VARIANTS: Record<
-  DbPublicationStatus,
-  "neutral" | "warning" | "success"
-> = {
-  draft: "neutral",
-  pending_review: "warning",
-  published: "success",
-};
+function StatusPipeline({
+  publicationStatus,
+  reviewStatus,
+}: {
+  publicationStatus: DbPublicationStatus;
+  reviewStatus: DbReviewStatus;
+}) {
+  const steps: { key: DbPublicationStatus; label: string }[] = [
+    { key: "draft", label: "Draft" },
+    { key: "pending_review", label: "Pending" },
+    { key: "published", label: "Published" },
+  ];
+
+  return (
+    <div className="space-y-1.5">
+      <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px]">
+        {steps.map((step, index) => {
+          const isCurrent = step.key === publicationStatus;
+          return (
+            <span key={step.key} className="inline-flex items-center gap-1">
+              {index > 0 && (
+                <span aria-hidden="true" className="text-border-hover">
+                  →
+                </span>
+              )}
+              <span
+                className={
+                  isCurrent
+                    ? step.key === "published"
+                      ? "font-bold text-emerald-700"
+                      : step.key === "pending_review"
+                        ? "font-bold text-amber-800"
+                        : "font-bold text-foreground"
+                    : "text-muted/60"
+                }
+              >
+                {step.label}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={reviewStatus === "reviewed" ? "accent" : "neutral"}>
+          {reviewStatus === "reviewed" ? "Reviewed" : "Unreviewed"}
+        </Badge>
+      </div>
+    </div>
+  );
+}
 
 export function AdminMaterialManager({
   materials,
@@ -58,9 +102,13 @@ export function AdminMaterialManager({
   const [searchQuery, setSearchQuery] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("all");
   const [examFilter, setExamFilter] = useState("all");
-  const [publicationFilter, setPublicationFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<StatusChipFilter>("all");
 
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // Active row menu & dialogs
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [editingItem, setEditingItem] = useState<AdminMaterialItem | null>(
+    null,
+  );
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editType, setEditType] = useState<DbMaterialType>("pdf");
@@ -73,17 +121,26 @@ export function AdminMaterialManager({
   const [updatingPublicationId, setUpdatingPublicationId] = useState<
     string | null
   >(null);
-  const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(
+  const [confirmUnpublishItem, setConfirmUnpublishItem] =
+    useState<AdminMaterialItem | null>(null);
+  const [replacingItem, setReplacingItem] = useState<AdminMaterialItem | null>(
     null,
   );
-  const [replacingId, setReplacingId] = useState<string | null>(null);
   const [replacementFile, setReplacementFile] = useState<File | null>(null);
   const [isReplacingPdf, setIsReplacingPdf] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] =
+    useState<AdminMaterialItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const pendingRef = useRef(false);
+
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+
+  const pendingRef = useRef(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  const needsReviewCount = materials.filter(
+    (m) => m.reviewStatus === "unreviewed",
+  ).length;
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
 
@@ -100,17 +157,90 @@ export function AdminMaterialManager({
     if (examFilter !== "all" && item.examCategory !== examFilter) {
       return false;
     }
+    if (statusFilter === "needs_review" && item.reviewStatus !== "unreviewed") {
+      return false;
+    }
     if (
-      publicationFilter !== "all" &&
-      item.publicationStatus !== publicationFilter
+      statusFilter !== "all" &&
+      statusFilter !== "needs_review" &&
+      item.publicationStatus !== statusFilter
     ) {
       return false;
     }
     return true;
   });
 
+  const activeDialogOpen = Boolean(
+    editingItem || replacingItem || confirmUnpublishItem || confirmDeleteItem,
+  );
+
+  // Close row dropdown menu on Escape or outside click
+  useEffect(() => {
+    if (!openMenuId) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpenMenuId(null);
+      }
+    }
+
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-row-menu]")) {
+        setOpenMenuId(null);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [openMenuId]);
+
+  // Focus trap & Escape for active modal/slide-over
+  useEffect(() => {
+    if (!activeDialogOpen) return;
+
+    const container = modalRef.current;
+    const focusables = container?.querySelectorAll<HTMLElement>(
+      'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    );
+    focusables?.[0]?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setEditingItem(null);
+        setReplacingItem(null);
+        setConfirmUnpublishItem(null);
+        setConfirmDeleteItem(null);
+        return;
+      }
+
+      if (event.key === "Tab" && focusables && focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [activeDialogOpen]);
+
   function startEditing(item: AdminMaterialItem) {
-    setEditingId(item.id);
+    setOpenMenuId(null);
+    setReplacingItem(null);
+    setConfirmUnpublishItem(null);
+    setConfirmDeleteItem(null);
+    setEditingItem(item);
     setEditTitle(item.title);
     setEditDescription(item.description);
     setEditType(item.type);
@@ -120,24 +250,27 @@ export function AdminMaterialManager({
     setFeedbackSuccess(null);
   }
 
-  function cancelEditing() {
-    setEditingId(null);
+  function startReplacingPdf(item: AdminMaterialItem) {
+    setOpenMenuId(null);
+    setEditingItem(null);
+    setConfirmUnpublishItem(null);
+    setConfirmDeleteItem(null);
+    setReplacingItem(item);
+    setReplacementFile(null);
     setFeedbackError(null);
+    setFeedbackSuccess(null);
   }
 
   function clearFilters() {
     setSearchQuery("");
     setSubjectFilter("all");
     setExamFilter("all");
-    setPublicationFilter("all");
+    setStatusFilter("all");
   }
 
-  async function handleSave(
-    event: FormEvent<HTMLFormElement>,
-    item: AdminMaterialItem,
-  ) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pendingRef.current || isSaving) return;
+    if (!editingItem || pendingRef.current || isSaving) return;
 
     const trimmedTitle = editTitle.trim();
     if (!trimmedTitle || trimmedTitle.length > 200) {
@@ -146,7 +279,7 @@ export function AdminMaterialManager({
     }
 
     if (
-      item.publicationStatus === "published" &&
+      editingItem.publicationStatus === "published" &&
       editReviewStatus === "unreviewed"
     ) {
       setFeedbackError(
@@ -161,7 +294,7 @@ export function AdminMaterialManager({
     setFeedbackSuccess(null);
 
     try {
-      const response = await fetch(`/api/admin/materials/${item.id}`, {
+      const response = await fetch(`/api/admin/materials/${editingItem.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -190,7 +323,7 @@ export function AdminMaterialManager({
       setFeedbackSuccess(
         `Updated "${payload?.material?.title ?? trimmedTitle}".`,
       );
-      setEditingId(null);
+      setEditingItem(null);
       router.refresh();
     } catch {
       setFeedbackError("Network error while saving material changes.");
@@ -245,7 +378,7 @@ export function AdminMaterialManager({
           ? `Published "${payload?.material?.title ?? item.title}".`
           : `Unpublished "${payload?.material?.title ?? item.title}" to draft.`,
       );
-      setConfirmUnpublishId(null);
+      setConfirmUnpublishItem(null);
       router.refresh();
     } catch {
       setFeedbackError(`Network error while trying to ${action} material.`);
@@ -255,27 +388,10 @@ export function AdminMaterialManager({
     }
   }
 
-  function startReplacingPdf(item: AdminMaterialItem) {
-    setEditingId(null);
-    setConfirmDeleteId(null);
-    setReplacingId(item.id);
-    setReplacementFile(null);
-    setFeedbackError(null);
-    setFeedbackSuccess(null);
-  }
-
-  function cancelReplacingPdf() {
-    setReplacingId(null);
-    setReplacementFile(null);
-    setFeedbackError(null);
-  }
-
-  async function handleReplacePdf(
-    event: FormEvent<HTMLFormElement>,
-    item: AdminMaterialItem,
-  ) {
+  async function handleReplacePdf(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
+      !replacingItem ||
       pendingRef.current ||
       isSaving ||
       updatingPublicationId ||
@@ -317,10 +433,13 @@ export function AdminMaterialManager({
       const formData = new FormData();
       formData.append("file", replacementFile);
 
-      const response = await fetch(`/api/admin/materials/${item.id}/file`, {
-        method: "PUT",
-        body: formData,
-      });
+      const response = await fetch(
+        `/api/admin/materials/${replacingItem.id}/file`,
+        {
+          method: "PUT",
+          body: formData,
+        },
+      );
 
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
@@ -336,10 +455,10 @@ export function AdminMaterialManager({
 
       setFeedbackSuccess(
         payload?.warning
-          ? `Replaced PDF for "${item.title}". Note: ${payload.warning}`
-          : `Replaced PDF for "${item.title}".`,
+          ? `Replaced PDF for "${replacingItem.title}". Note: ${payload.warning}`
+          : `Replaced PDF for "${replacingItem.title}".`,
       );
-      setReplacingId(null);
+      setReplacingItem(null);
       setReplacementFile(null);
       router.refresh();
     } catch {
@@ -350,8 +469,9 @@ export function AdminMaterialManager({
     }
   }
 
-  async function handleConfirmDelete(item: AdminMaterialItem) {
+  async function handleConfirmDelete() {
     if (
+      !confirmDeleteItem ||
       pendingRef.current ||
       isSaving ||
       updatingPublicationId ||
@@ -367,9 +487,12 @@ export function AdminMaterialManager({
     setFeedbackSuccess(null);
 
     try {
-      const response = await fetch(`/api/admin/materials/${item.id}`, {
-        method: "DELETE",
-      });
+      const response = await fetch(
+        `/api/admin/materials/${confirmDeleteItem.id}`,
+        {
+          method: "DELETE",
+        },
+      );
 
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
@@ -385,10 +508,10 @@ export function AdminMaterialManager({
 
       setFeedbackSuccess(
         payload?.warning
-          ? `Deleted "${item.title}". Note: ${payload.warning}`
-          : `Deleted "${item.title}".`,
+          ? `Deleted "${confirmDeleteItem.title}". Note: ${payload.warning}`
+          : `Deleted "${confirmDeleteItem.title}".`,
       );
-      setConfirmDeleteId(null);
+      setConfirmDeleteItem(null);
       router.refresh();
     } catch {
       setFeedbackError("Network error while deleting material.");
@@ -398,10 +521,104 @@ export function AdminMaterialManager({
     }
   }
 
+  function renderPrimaryAction(item: AdminMaterialItem) {
+    if (item.publicationStatus === "published") {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setOpenMenuId(null);
+            setConfirmUnpublishItem(item);
+          }}
+          disabled={updatingPublicationId === item.id}
+          className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-border-hover hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+        >
+          {updatingPublicationId === item.id ? "Updating..." : "Unpublish"}
+        </button>
+      );
+    }
+
+    if (item.reviewStatus === "reviewed") {
+      return (
+        <button
+          type="button"
+          onClick={() => void handlePublicationToggle(item)}
+          disabled={updatingPublicationId === item.id}
+          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+        >
+          {updatingPublicationId === item.id ? "Publishing..." : "Publish"}
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => startEditing(item)}
+        className="rounded-lg border border-accent-border bg-accent px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        Edit &amp; review
+      </button>
+    );
+  }
+
+  function renderMoreMenu(item: AdminMaterialItem) {
+    const isOpen = openMenuId === item.id;
+    return (
+      <div className="relative" data-row-menu>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-haspopup="menu"
+          onClick={() => setOpenMenuId(isOpen ? null : item.id)}
+          className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-muted transition hover:border-border-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <span>More</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+
+        {isOpen && (
+          <div
+            role="menu"
+            className="absolute right-0 z-30 mt-1.5 w-40 rounded-xl border border-border bg-surface py-1.5 shadow-md"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => startEditing(item)}
+              className="block w-full px-3.5 py-2 text-left text-xs font-medium text-foreground transition hover:bg-surface-subtle hover:text-primary"
+            >
+              Edit metadata
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => startReplacingPdf(item)}
+              className="block w-full px-3.5 py-2 text-left text-xs font-medium text-foreground transition hover:bg-surface-subtle hover:text-primary"
+            >
+              Replace PDF
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpenMenuId(null);
+                setConfirmDeleteItem(item);
+              }}
+              className="block w-full px-3.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50"
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <section
       aria-labelledby="manage-materials-heading"
-      className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8"
+      className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-xs sm:p-8"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -412,13 +629,12 @@ export function AdminMaterialManager({
             Manage Materials
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Review, search, filter, and edit material metadata across all
-            publication states.
+            Review, edit metadata, publish, replace PDFs, or remove materials.
           </p>
         </div>
 
         <span
-          title="Review status (Reviewed/Unreviewed) tracks content verification. Publication status (Draft/Pending/Published) controls public visibility. Only Reviewed materials can be Published."
+          title="Review status (Reviewed/Unreviewed) tracks verification. Publication status (Draft → Pending → Published) controls public visibility. Only Reviewed materials can be Published."
           className="inline-flex h-6 w-6 cursor-help items-center justify-center rounded-full border border-border bg-background text-xs font-bold text-muted"
         >
           ?
@@ -428,24 +644,28 @@ export function AdminMaterialManager({
       {/* Status Filter Chips */}
       <div
         role="group"
-        aria-label="Filter materials by publication status"
+        aria-label="Filter materials by status"
         className="flex flex-wrap items-center gap-2"
       >
         {(
           [
             { value: "all", label: "All" },
+            {
+              value: "needs_review",
+              label: `Needs review (${needsReviewCount})`,
+            },
             { value: "published", label: "Published" },
             { value: "draft", label: "Draft" },
             { value: "pending_review", label: "Pending" },
           ] as const
         ).map((chip) => {
-          const active = publicationFilter === chip.value;
+          const active = statusFilter === chip.value;
           return (
             <button
               key={chip.value}
               type="button"
               aria-pressed={active}
-              onClick={() => setPublicationFilter(chip.value)}
+              onClick={() => setStatusFilter(chip.value)}
               className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 active
                   ? "border-primary bg-primary text-white"
@@ -461,6 +681,7 @@ export function AdminMaterialManager({
       {feedbackError && (
         <div
           role="alert"
+          aria-live="polite"
           className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
         >
           {feedbackError}
@@ -470,14 +691,15 @@ export function AdminMaterialManager({
       {feedbackSuccess && (
         <div
           role="status"
+          aria-live="polite"
           className="rounded-lg border border-accent-border bg-accent px-4 py-3 text-sm font-medium text-primary"
         >
           {feedbackSuccess}
         </div>
       )}
 
-      {/* Search & Filters */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Search & Dropdown Filters */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label
             htmlFor="admin-material-search"
@@ -540,30 +762,6 @@ export function AdminMaterialManager({
             )}
           </select>
         </div>
-
-        <div>
-          <label
-            htmlFor="admin-filter-publication"
-            className="mb-1.5 block text-xs font-medium text-foreground"
-          >
-            Publication status
-          </label>
-          <select
-            id="admin-filter-publication"
-            value={publicationFilter}
-            onChange={(event) => setPublicationFilter(event.target.value)}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
-          >
-            <option value="all">All statuses</option>
-            {(
-              Object.keys(PUBLICATION_LABELS) as DbPublicationStatus[]
-            ).map((status) => (
-              <option key={status} value={status}>
-                {PUBLICATION_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       <p aria-live="polite" className="text-xs font-medium text-muted">
@@ -572,415 +770,139 @@ export function AdminMaterialManager({
       </p>
 
       {filteredMaterials.length > 0 ? (
-        <div className="space-y-4">
-          {filteredMaterials.map((item) => {
-            const isEditing = editingId === item.id;
+        <>
+          {/* Desktop Table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-border lg:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-border bg-background text-xs font-semibold uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="px-4 py-3">Title</th>
+                  <th className="px-4 py-3">Subject / Unit</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Updated</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border bg-surface">
+                {filteredMaterials.map((item) => (
+                  <tr key={item.id} className="align-top hover:bg-background/60">
+                    <td className="px-4 py-4">
+                      <p className="font-semibold text-foreground">
+                        {item.title}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">
+                        {MATERIAL_TYPE_LABELS[item.type]} ·{" "}
+                        {item.hasPdf ? "PDF attached" : "No PDF"}
+                      </p>
+                    </td>
 
-            return (
+                    <td className="px-4 py-4 text-xs text-muted">
+                      <p className="font-medium text-foreground">
+                        {item.subjectName} (Sem {item.subjectSemester})
+                      </p>
+                      <p className="mt-0.5">
+                        {item.unitNumber !== null
+                          ? `Unit ${item.unitNumber}`
+                          : "Subject-wide"}
+                      </p>
+                    </td>
+
+                    <td className="px-4 py-4 text-xs font-medium text-foreground">
+                      {EXAM_CATEGORY_LABELS[item.examCategory]}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <StatusPipeline
+                        publicationStatus={item.publicationStatus}
+                        reviewStatus={item.reviewStatus}
+                      />
+                    </td>
+
+                    <td className="px-4 py-4 text-xs text-muted">
+                      {item.lastUpdated ?? "—"}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {item.hasPdf && (
+                          <a
+                            href={`/api/admin/materials/${item.id}/file`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            <span>View PDF</span>
+                            <span aria-hidden="true">↗</span>
+                          </a>
+                        )}
+                        {renderPrimaryAction(item)}
+                        {renderMoreMenu(item)}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile / Tablet Stacked Cards */}
+          <div className="space-y-4 lg:hidden">
+            {filteredMaterials.map((item) => (
               <article
                 key={item.id}
-                className="rounded-xl border border-border bg-background p-5"
+                className="space-y-3 rounded-xl border border-border bg-background p-4"
               >
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex rounded-md bg-accent px-2 py-0.5 text-xs font-semibold uppercase text-primary">
-                        {MATERIAL_TYPE_LABELS[item.type]}
-                      </span>
-                      <Badge
-                        variant={
-                          PUBLICATION_BADGE_VARIANTS[item.publicationStatus]
-                        }
-                      >
-                        {PUBLICATION_LABELS[item.publicationStatus]}
-                      </Badge>
-                      <Badge
-                        variant={
-                          item.reviewStatus === "reviewed"
-                            ? "accent"
-                            : "neutral"
-                        }
-                      >
-                        {item.reviewStatus === "reviewed"
-                          ? "Reviewed"
-                          : "Unreviewed"}
-                      </Badge>
-                      <Badge variant="neutral">
-                        {item.hasPdf ? "PDF attached" : "No PDF"}
-                      </Badge>
-                    </div>
-
-                    <h3 className="text-base font-semibold text-foreground">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
                       {item.title}
                     </h3>
-
-                    <p className="text-xs text-muted">
-                      {item.subjectName} (Sem {item.subjectSemester})
+                    <p className="mt-0.5 text-xs text-muted">
+                      {item.subjectName} (Sem {item.subjectSemester}) ·{" "}
                       {item.unitNumber !== null
-                        ? ` · Unit ${item.unitNumber}`
-                        : " · Subject-wide"}
-                      {" · "}
-                      {EXAM_CATEGORY_LABELS[item.examCategory]}
-                      {item.lastUpdated ? ` · Updated ${item.lastUpdated}` : ""}
+                        ? `Unit ${item.unitNumber}`
+                        : "Subject-wide"}{" "}
+                      · {EXAM_CATEGORY_LABELS[item.examCategory]}
                     </p>
-
-                    {item.description && !isEditing && (
-                      <p className="pt-1 text-sm text-muted">
-                        {item.description}
-                      </p>
-                    )}
                   </div>
-
-                  {!isEditing &&
-                    replacingId !== item.id &&
-                    confirmDeleteId !== item.id &&
-                    confirmUnpublishId !== item.id && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (item.publicationStatus === "published") {
-                              setEditingId(null);
-                              setReplacingId(null);
-                              setConfirmDeleteId(null);
-                              setConfirmUnpublishId(item.id);
-                            } else {
-                              void handlePublicationToggle(item);
-                            }
-                          }}
-                          disabled={
-                            updatingPublicationId === item.id ||
-                            (item.publicationStatus !== "published" &&
-                              item.reviewStatus !== "reviewed")
-                          }
-                          title={
-                            item.publicationStatus !== "published" &&
-                            item.reviewStatus !== "reviewed"
-                              ? "Mark material as reviewed before publishing"
-                              : undefined
-                          }
-                          className={
-                            item.publicationStatus === "published"
-                              ? "rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-border-hover hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              : "rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
-                          }
-                        >
-                          {updatingPublicationId === item.id
-                            ? item.publicationStatus === "published"
-                              ? "Unpublishing..."
-                              : "Publishing..."
-                            : item.publicationStatus === "published"
-                              ? "Unpublish"
-                              : "Publish"}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => startEditing(item)}
-                          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          Edit metadata
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => startReplacingPdf(item)}
-                          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-border-hover hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                        >
-                          Replace PDF
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(null);
-                            setReplacingId(null);
-                            setConfirmDeleteId(item.id);
-                            setFeedbackError(null);
-                          }}
-                          className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
+                  <Badge variant="neutral">
+                    {item.hasPdf ? "PDF" : "No PDF"}
+                  </Badge>
                 </div>
 
-                {replacingId === item.id && (
-                  <form
-                    onSubmit={(event) => handleReplacePdf(event, item)}
-                    noValidate
-                    className="mt-5 space-y-4 border-t border-border pt-5"
-                  >
-                    <div>
-                      <label
-                        htmlFor={`replace-pdf-${item.id}`}
-                        className="mb-1.5 block text-xs font-medium text-foreground"
-                      >
-                        Select replacement PDF (max 49 MB)
-                      </label>
-                      <input
-                        id={`replace-pdf-${item.id}`}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        required
-                        onChange={(event) =>
-                          setReplacementFile(event.target.files?.[0] ?? null)
-                        }
-                        className="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1 file:text-xs file:font-semibold file:text-primary hover:file:bg-accent-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      />
-                    </div>
+                <StatusPipeline
+                  publicationStatus={item.publicationStatus}
+                  reviewStatus={item.reviewStatus}
+                />
 
-                    <div className="flex flex-wrap items-center justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={cancelReplacingPdf}
-                        disabled={isReplacingPdf}
-                        className="rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-muted transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isReplacingPdf}
-                        className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isReplacingPdf ? "Replacing..." : "Upload replacement"}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="text-xs text-muted">
+                    {item.lastUpdated
+                      ? `Updated ${item.lastUpdated}`
+                      : "No update date"}
+                  </span>
 
-                {confirmUnpublishId === item.id && (
-                  <div
-                    role="alertdialog"
-                    aria-labelledby={`unpublish-confirm-${item.id}`}
-                    className="mt-5 flex flex-col justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center"
-                  >
-                    <p
-                      id={`unpublish-confirm-${item.id}`}
-                      className="text-xs font-semibold text-amber-900"
-                    >
-                      Unpublish &ldquo;{item.title}&rdquo; back to Draft? Students
-                      will no longer see it on public pages.
-                    </p>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmUnpublishId(null)}
-                        disabled={updatingPublicationId === item.id}
-                        className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground"
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.hasPdf && (
+                      <a
+                        href={`/api/admin/materials/${item.id}/file`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handlePublicationToggle(item)}
-                        disabled={updatingPublicationId === item.id}
-                        className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
-                      >
-                        {updatingPublicationId === item.id
-                          ? "Unpublishing..."
-                          : "Confirm unpublish"}
-                      </button>
-                    </div>
+                        <span>View PDF</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                    {renderPrimaryAction(item)}
+                    {renderMoreMenu(item)}
                   </div>
-                )}
-
-                {confirmDeleteId === item.id && (
-                  <div
-                    role="alertdialog"
-                    aria-labelledby={`delete-confirm-title-${item.id}`}
-                    className="mt-5 flex flex-col justify-between gap-4 rounded-lg border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <p
-                        id={`delete-confirm-title-${item.id}`}
-                        className="text-xs font-semibold text-red-900"
-                      >
-                        Delete &ldquo;{item.title}&rdquo;?
-                      </p>
-                      <p className="mt-0.5 text-xs text-red-800">
-                        This permanently removes the material record and any
-                        attached PDF from storage.
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        disabled={isDeleting}
-                        className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleConfirmDelete(item)}
-                        disabled={isDeleting}
-                        className="rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isDeleting ? "Deleting..." : "Confirm delete"}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {isEditing && (
-                  <form
-                    onSubmit={(event) => handleSave(event, item)}
-                    noValidate
-                    className="mt-5 space-y-4 border-t border-border pt-5"
-                  >
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor={`edit-title-${item.id}`}
-                          className="mb-1 block text-xs font-medium text-foreground"
-                        >
-                          Title
-                        </label>
-                        <input
-                          id={`edit-title-${item.id}`}
-                          type="text"
-                          required
-                          maxLength={200}
-                          value={editTitle}
-                          onChange={(event) => setEditTitle(event.target.value)}
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={`edit-review-${item.id}`}
-                          className="mb-1 block text-xs font-medium text-foreground"
-                        >
-                          Review status
-                        </label>
-                        <select
-                          id={`edit-review-${item.id}`}
-                          value={editReviewStatus}
-                          disabled={item.publicationStatus === "published"}
-                          onChange={(event) =>
-                            setEditReviewStatus(
-                              event.target.value as DbReviewStatus,
-                            )
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <option value="unreviewed">Unreviewed</option>
-                          <option value="reviewed">Reviewed</option>
-                        </select>
-                        {item.publicationStatus === "published" && (
-                          <p className="mt-1 text-xs text-muted">
-                            Published materials must remain reviewed.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor={`edit-type-${item.id}`}
-                          className="mb-1 block text-xs font-medium text-foreground"
-                        >
-                          Material type
-                        </label>
-                        <select
-                          id={`edit-type-${item.id}`}
-                          value={editType}
-                          onChange={(event) =>
-                            setEditType(event.target.value as DbMaterialType)
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
-                        >
-                          {(
-                            Object.keys(
-                              MATERIAL_TYPE_LABELS,
-                            ) as DbMaterialType[]
-                          ).map((key) => (
-                            <option key={key} value={key}>
-                              {MATERIAL_TYPE_LABELS[key]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={`edit-exam-${item.id}`}
-                          className="mb-1 block text-xs font-medium text-foreground"
-                        >
-                          Exam category
-                        </label>
-                        <select
-                          id={`edit-exam-${item.id}`}
-                          value={editExamCategory}
-                          onChange={(event) =>
-                            setEditExamCategory(
-                              event.target.value as DbExamCategory,
-                            )
-                          }
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
-                        >
-                          {(
-                            Object.keys(
-                              EXAM_CATEGORY_LABELS,
-                            ) as DbExamCategory[]
-                          ).map((key) => (
-                            <option key={key} value={key}>
-                              {EXAM_CATEGORY_LABELS[key]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-description-${item.id}`}
-                        className="mb-1 block text-xs font-medium text-foreground"
-                      >
-                        Description
-                      </label>
-                      <textarea
-                        id={`edit-description-${item.id}`}
-                        rows={2}
-                        maxLength={2000}
-                        value={editDescription}
-                        onChange={(event) =>
-                          setEditDescription(event.target.value)
-                        }
-                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={cancelEditing}
-                        disabled={isSaving}
-                        className="rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-muted transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isSaving}
-                        className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {isSaving ? "Saving..." : "Save changes"}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                </div>
               </article>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </>
       ) : (
         <EmptyState
           title={
@@ -997,6 +919,343 @@ export function AdminMaterialManager({
           }
         />
       )}
+
+      {/* Slide-over / Modal Layer */}
+      {activeDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end bg-foreground/40 backdrop-blur-xs">
+          <div
+            ref={modalRef}
+            role={
+              confirmUnpublishItem || confirmDeleteItem
+                ? "alertdialog"
+                : "dialog"
+            }
+            aria-modal="true"
+            aria-labelledby="material-dialog-title"
+            className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto border-l border-border bg-surface p-6 shadow-xl"
+          >
+            {editingItem && (
+              <form onSubmit={handleSave} noValidate className="space-y-5">
+                <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+                  <div>
+                    <h3
+                      id="material-dialog-title"
+                      className="text-lg font-bold text-foreground"
+                    >
+                      Edit Material Metadata
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      {editingItem.subjectName} ·{" "}
+                      {editingItem.hasPdf ? "PDF attached" : "No PDF"}
+                    </p>
+                    {editingItem.hasPdf && (
+                      <a
+                        href={`/api/admin/materials/${editingItem.id}/file`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span>View attached PDF</span>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(null)}
+                    aria-label="Close modal"
+                    className="rounded-lg p-1.5 text-muted hover:bg-surface-subtle hover:text-foreground"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-edit-title"
+                    className="mb-1.5 block text-xs font-medium text-foreground"
+                  >
+                    Title
+                  </label>
+                  <input
+                    id="modal-edit-title"
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={editTitle}
+                    onChange={(event) => setEditTitle(event.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-edit-review"
+                    className="mb-1.5 block text-xs font-medium text-foreground"
+                  >
+                    Review status
+                  </label>
+                  <select
+                    id="modal-edit-review"
+                    value={editReviewStatus}
+                    disabled={editingItem.publicationStatus === "published"}
+                    onChange={(event) =>
+                      setEditReviewStatus(event.target.value as DbReviewStatus)
+                    }
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="unreviewed">Unreviewed</option>
+                    <option value="reviewed">Reviewed</option>
+                  </select>
+                  {editingItem.publicationStatus === "published" && (
+                    <p className="mt-1 text-xs text-muted">
+                      Published materials must remain reviewed.
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="modal-edit-type"
+                      className="mb-1.5 block text-xs font-medium text-foreground"
+                    >
+                      Material type
+                    </label>
+                    <select
+                      id="modal-edit-type"
+                      value={editType}
+                      onChange={(event) =>
+                        setEditType(event.target.value as DbMaterialType)
+                      }
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {(
+                        Object.keys(MATERIAL_TYPE_LABELS) as DbMaterialType[]
+                      ).map((key) => (
+                        <option key={key} value={key}>
+                          {MATERIAL_TYPE_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="modal-edit-exam"
+                      className="mb-1.5 block text-xs font-medium text-foreground"
+                    >
+                      Exam category
+                    </label>
+                    <select
+                      id="modal-edit-exam"
+                      value={editExamCategory}
+                      onChange={(event) =>
+                        setEditExamCategory(
+                          event.target.value as DbExamCategory,
+                        )
+                      }
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      {(
+                        Object.keys(EXAM_CATEGORY_LABELS) as DbExamCategory[]
+                      ).map((key) => (
+                        <option key={key} value={key}>
+                          {EXAM_CATEGORY_LABELS[key]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-edit-description"
+                    className="mb-1.5 block text-xs font-medium text-foreground"
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    id="modal-edit-description"
+                    rows={3}
+                    maxLength={2000}
+                    value={editDescription}
+                    onChange={(event) => setEditDescription(event.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-border pt-4">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setEditingItem(null)}
+                    disabled={isSaving}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={isSaving}
+                  >
+                    {isSaving ? "Saving..." : "Save changes"}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {replacingItem && (
+              <form
+                onSubmit={handleReplacePdf}
+                noValidate
+                className="space-y-5"
+              >
+                <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+                  <div>
+                    <h3
+                      id="material-dialog-title"
+                      className="text-lg font-bold text-foreground"
+                    >
+                      Replace PDF File
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      {replacingItem.title}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplacingItem(null)}
+                    aria-label="Close modal"
+                    className="rounded-lg p-1.5 text-muted hover:bg-surface-subtle hover:text-foreground"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="rounded-xl border-2 border-dashed border-border bg-background p-5">
+                  <label
+                    htmlFor="modal-replace-pdf"
+                    className="mb-2 block text-xs font-medium text-foreground"
+                  >
+                    Select replacement PDF (max 49 MB)
+                  </label>
+                  <input
+                    id="modal-replace-pdf"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    required
+                    onChange={(event) =>
+                      setReplacementFile(event.target.files?.[0] ?? null)
+                    }
+                    className="block w-full text-xs text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-border pt-4">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setReplacingItem(null)}
+                    disabled={isReplacingPdf}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    loading={isReplacingPdf}
+                  >
+                    {isReplacingPdf ? "Replacing..." : "Upload replacement"}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {confirmUnpublishItem && (
+              <div className="space-y-5">
+                <div className="border-b border-border pb-4">
+                  <h3
+                    id="material-dialog-title"
+                    className="text-lg font-bold text-foreground"
+                  >
+                    Unpublish Material
+                  </h3>
+                </div>
+                <p className="text-sm leading-6 text-muted">
+                  Unpublish &ldquo;{confirmUnpublishItem.title}&rdquo; back to
+                  Draft? Students will no longer see it on public pages.
+                </p>
+                <div className="flex justify-end gap-3 border-t border-border pt-4">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setConfirmUnpublishItem(null)}
+                    disabled={updatingPublicationId === confirmUnpublishItem.id}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={updatingPublicationId === confirmUnpublishItem.id}
+                    onClick={() =>
+                      void handlePublicationToggle(confirmUnpublishItem)
+                    }
+                  >
+                    Confirm unpublish
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {confirmDeleteItem && (
+              <div className="space-y-5">
+                <div className="border-b border-border pb-4">
+                  <h3
+                    id="material-dialog-title"
+                    className="text-lg font-bold text-red-800"
+                  >
+                    Delete Material
+                  </h3>
+                </div>
+                <p className="text-sm leading-6 text-muted">
+                  Permanently delete &ldquo;{confirmDeleteItem.title}&rdquo; and
+                  any attached PDF from storage? This cannot be undone.
+                </p>
+                <div className="flex justify-end gap-3 border-t border-border pt-4">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setConfirmDeleteItem(null)}
+                    disabled={isDeleting}
+                  >
+                    Cancel
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmDelete()}
+                    disabled={isDeleting}
+                    className="rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-60"
+                  >
+                    {isDeleting ? "Deleting..." : "Confirm delete"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      <Toast
+        message={feedbackError ?? feedbackSuccess}
+        variant={feedbackError ? "error" : "success"}
+        onDismiss={() => {
+          setFeedbackError(null);
+          setFeedbackSuccess(null);
+        }}
+      />
     </section>
   );
 }

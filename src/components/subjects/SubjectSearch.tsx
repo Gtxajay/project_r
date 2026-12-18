@@ -106,8 +106,8 @@ export function SubjectSearch({ subjects }: SubjectSearchProps) {
 
       {filteredSubjects.length > 0 ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredSubjects.map((subject) => (
-            <SubjectCard key={subject.slug} subject={subject} />
+          {filteredSubjects.map((subject, index) => (
+            <SubjectCard key={subject.slug} subject={subject} index={index} />
           ))}
         </div>
       ) : (

@@ -8,7 +8,7 @@ import {
   toggleYoutubePublicationAction,
   updateYoutubeResourceAction,
 } from "@/app/admin/(protected)/youtube/actions";
-import { Badge, Button, EmptyState } from "@/components/ui";
+import { Badge, Button, EmptyState, Toast } from "@/components/ui";
 import type { AdminSubjectOption } from "@/lib/admin/materials";
 import type { AdminYoutubeResourceItem } from "@/lib/admin/youtube";
 import type { DbExamCategory, DbPublicationStatus } from "@/types/database";
@@ -870,6 +870,14 @@ export function AdminYoutubeManager({
           />
         )}
       </section>
+      <Toast
+        message={errorMessage ?? successMessage}
+        variant={errorMessage ? "error" : "success"}
+        onDismiss={() => {
+          setErrorMessage(null);
+          setSuccessMessage(null);
+        }}
+      />
     </div>
   );
 }

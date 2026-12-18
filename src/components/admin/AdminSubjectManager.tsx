@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -8,7 +9,7 @@ import {
   toggleSubjectPublicationAction,
   updateSubjectAction,
 } from "@/app/admin/(protected)/subjects/actions";
-import { Badge, EmptyState } from "@/components/ui";
+import { Badge, EmptyState, Toast } from "@/components/ui";
 import type { AdminSubjectItem } from "@/lib/admin/subjects";
 
 interface AdminSubjectManagerProps {
@@ -496,6 +497,13 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
 
                     {!isEditing && confirmDeleteId !== item.id && (
                       <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+                        <Link
+                          href={`/admin/subjects/${item.slug}/units`}
+                          className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
+                          Manage units
+                        </Link>
+
                         <button
                           type="button"
                           onClick={() => handleTogglePublication(item)}
@@ -757,6 +765,14 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
           />
         )}
       </section>
+      <Toast
+        message={errorMessage ?? successMessage}
+        variant={errorMessage ? "error" : "success"}
+        onDismiss={() => {
+          setErrorMessage(null);
+          setSuccessMessage(null);
+        }}
+      />
     </div>
   );
 }

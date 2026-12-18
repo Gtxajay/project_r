@@ -98,6 +98,13 @@ export default async function AdminDashboardPage() {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 3);
   const recentMaterials = materials.slice(0, 4);
+  const needsReviewQueue = materials
+    .filter(
+      (m) =>
+        m.reviewStatus === "unreviewed" ||
+        m.publicationStatus === "pending_review",
+    )
+    .slice(0, 5);
 
   return (
     <div className="space-y-8">
@@ -221,6 +228,63 @@ export default async function AdminDashboardPage() {
             </li>
           ))}
         </ul>
+      </Card>
+
+      {/* Needs Review Queue */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div>
+            <h2 className="text-base font-bold text-foreground">
+              Needs Review Queue
+            </h2>
+            <p className="text-xs text-muted">
+              Materials that are unreviewed or awaiting publication review.
+            </p>
+          </div>
+          <Link
+            href="/admin/materials"
+            className="text-xs font-semibold text-primary hover:text-primary-hover"
+          >
+            Open Materials →
+          </Link>
+        </div>
+
+        {needsReviewQueue.length > 0 ? (
+          <ul className="mt-3 divide-y divide-border">
+            {needsReviewQueue.map((material) => (
+              <li
+                key={material.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {material.title}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {material.subjectName} · Semester {material.subjectSemester}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning">
+                    {material.reviewStatus === "unreviewed"
+                      ? "Unreviewed"
+                      : "Pending Review"}
+                  </Badge>
+                  <Link
+                    href="/admin/materials"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
+                  >
+                    Review
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            All uploaded materials have been reviewed.
+          </p>
+        )}
       </Card>
 
       {/* Recent Activity (only when available) */}

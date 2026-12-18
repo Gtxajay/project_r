@@ -12,7 +12,7 @@ export const FEATURED_LEAD: TeamProfile = {
   name: "Raghul",
   role: "Knowledge Lead",
   description:
-    "Leads academic resource curation for Project_R, bringing unit-wise study notes, syllabus topics, and exam preparation guides together in a structured format for CSE students.",
+    "Having the notes doesn't mean you know the subject. Reading them doesn't mean you've mastered it. Understanding, practising, and applying what you learn — That's what separates success from failure.",
   imageSrc: "/images/team/raghul1.jpg",
   imageAlt: "Portrait placeholder for Raghul, Knowledge Lead",
 };
@@ -43,9 +43,9 @@ export const TEAM_MEMBERS: readonly TeamProfile[] = [
   },
   {
     id: "member-5",
-    name: "Team Member 5",
+    name: "Sridhar",
     role: "Supporter & Frontend Developer",
-    imageSrc: "/images/team/team1.jpg",
+    imageSrc: "/images/team/member-4-placeholder.svg",
     imageAlt:
       "Portrait of Team Member 5, Supporter and Frontend Developer",
   },

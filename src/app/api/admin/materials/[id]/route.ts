@@ -232,8 +232,10 @@ export async function PATCH(
       .maybeSingle<Pick<SubjectRow, "slug">>();
 
     revalidatePath("/");
+    revalidatePath("/subjects");
     if (subject?.slug) {
       revalidatePath(`/subjects/${subject.slug}`);
+      revalidatePath(`/subjects/${subject.slug}/revise`);
     }
   }
 
@@ -364,8 +366,10 @@ export async function DELETE(
 
   if (existing.publication_status === "published") {
     revalidatePath("/");
+    revalidatePath("/subjects");
     if (subject?.slug) {
       revalidatePath(`/subjects/${subject.slug}`);
+      revalidatePath(`/subjects/${subject.slug}/revise`);
     }
   }
 

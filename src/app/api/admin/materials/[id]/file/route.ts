@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminUser } from "@/lib/auth/require-admin";
 import { isValidStoragePath } from "@/lib/storage/paths";
 import {
@@ -8,6 +8,9 @@ import {
 } from "@/lib/storage/pdf-validation";
 import type { MaterialRow, SubjectRow } from "@/types/database";
 
+export const dynamic = "force-dynamic";
+
+const SIGNED_URL_EXPIRY_SECONDS = 120;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,6 +22,97 @@ function jsonError(message: string, status: number): NextResponse {
       headers: { "Cache-Control": "no-store" },
     },
   );
+}
+
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  let verification;
+  try {
+    verification = await verifyAdminUser();
+  } catch {
+    console.error("Failed to verify administrator session.");
+    return jsonError("Unable to verify administrator session.", 500);
+  }
+
+  if (verification.status === "unauthenticated") {
+    return jsonError("Authentication required.", 401);
+  }
+
+  if (verification.status === "forbidden") {
+    return jsonError("Administrator access required.", 403);
+  }
+
+  const { id } = await context.params;
+  if (!UUID_PATTERN.test(id)) {
+    return jsonError("Material not found.", 404);
+  }
+
+  const { supabase } = verification;
+
+  const { data: material, error: materialError } = await supabase
+    .from("materials")
+    .select("id, storage_path")
+    .eq("id", id)
+    .maybeSingle<Pick<MaterialRow, "id" | "storage_path">>();
+
+  if (materialError) {
+    console.error("Failed to look up material for admin preview.");
+    return jsonError("Unable to retrieve material.", 503);
+  }
+
+  if (!material) {
+    return jsonError("Material not found.", 404);
+  }
+
+  if (!isValidStoragePath(material.storage_path)) {
+    return jsonError("File not found.", 404);
+  }
+
+  const isDownload = request.nextUrl.searchParams.get("download") === "1";
+
+  const { data: signedData, error: signedError } = await supabase.storage
+    .from(STUDY_MATERIALS_BUCKET)
+    .createSignedUrl(
+      material.storage_path,
+      SIGNED_URL_EXPIRY_SECONDS,
+      isDownload ? { download: true } : undefined,
+    );
+
+  if (signedError || !signedData?.signedUrl) {
+    console.error("Failed to create signed URL for admin preview.");
+    return jsonError("File not found.", 404);
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!supabaseUrl) {
+    console.error("Supabase URL is not configured.");
+    return jsonError("File service unavailable.", 503);
+  }
+
+  try {
+    const expectedHost = new URL(supabaseUrl).host;
+    const signedUrl = new URL(signedData.signedUrl);
+
+    if (
+      (signedUrl.protocol !== "https:" && signedUrl.protocol !== "http:") ||
+      signedUrl.host !== expectedHost
+    ) {
+      console.error("Signed URL host validation failed.");
+      return jsonError("File service unavailable.", 503);
+    }
+
+    return NextResponse.redirect(signedUrl, {
+      status: 302,
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch {
+    console.error("Signed URL validation failed.");
+    return jsonError("File service unavailable.", 503);
+  }
 }
 
 export async function PUT(
@@ -198,7 +292,9 @@ export async function PUT(
 
   if (existing.publication_status === "published") {
     revalidatePath("/");
+    revalidatePath("/subjects");
     revalidatePath(`/subjects/${subject.slug}`);
+    revalidatePath(`/subjects/${subject.slug}/revise`);
   }
 
   return NextResponse.json(

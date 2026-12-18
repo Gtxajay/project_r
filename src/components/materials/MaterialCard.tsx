@@ -1,11 +1,6 @@
 import { Badge, buttonClasses } from "@/components/ui";
 import { isValidStoragePath } from "@/lib/storage/paths";
-import type {
-  ExamCategory,
-  Material,
-  MaterialType,
-  ReviewStatus,
-} from "@/types/subject";
+import type { ExamCategory, Material, MaterialType } from "@/types/subject";
 
 interface MaterialCardProps {
   material: Material;
@@ -27,10 +22,15 @@ const EXAM_LABELS: Record<ExamCategory, string> = {
   preparation: "Preparation",
 };
 
-const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
-  reviewed: "Reviewed",
-  unreviewed: "Unreviewed",
-};
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isRecentlyUpdated(lastUpdated?: string): boolean {
+  if (!lastUpdated) return false;
+  const parsed = Date.parse(lastUpdated);
+  if (Number.isNaN(parsed)) return false;
+  const diff = Date.now() - parsed;
+  return diff >= 0 && diff <= SEVEN_DAYS_MS;
+}
 
 export function MaterialCard({ material }: MaterialCardProps) {
   const scopeLabel = material.unitNumber
@@ -38,12 +38,13 @@ export function MaterialCard({ material }: MaterialCardProps) {
     : EXAM_LABELS[material.examCategory];
   const hasValidPdf = isValidStoragePath(material.storagePath);
   const hasExternalUrl = Boolean(material.href);
+  const isNew = isRecentlyUpdated(material.lastUpdated);
 
   return (
     <article className="relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-surface p-6 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-sm">
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[3px] bg-primary/75"
+        className="absolute inset-x-0 top-0 h-[3px] bg-primary/80"
       />
 
       <div className="pt-1">
@@ -52,11 +53,12 @@ export function MaterialCard({ material }: MaterialCardProps) {
             {TYPE_LABELS[material.type]}
           </span>
 
-          <Badge
-            variant={material.reviewStatus === "reviewed" ? "accent" : "neutral"}
-          >
-            {REVIEW_STATUS_LABELS[material.reviewStatus]}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isNew && <Badge variant="success">New</Badge>}
+            {material.reviewStatus === "reviewed" && (
+              <Badge variant="accent">Reviewed</Badge>
+            )}
+          </div>
         </div>
 
         <p className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">
@@ -67,9 +69,11 @@ export function MaterialCard({ material }: MaterialCardProps) {
           {material.title}
         </h3>
 
-        <p className="mt-2 text-sm leading-6 text-muted">
-          {material.description}
-        </p>
+        {material.description && (
+          <p className="mt-2 text-sm leading-6 text-muted">
+            {material.description}
+          </p>
+        )}
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted">

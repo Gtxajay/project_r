@@ -4,7 +4,7 @@ import { SubjectSearch } from "@/components/subjects/SubjectSearch";
 import { Badge, Container, EmptyState, buttonClasses } from "@/components/ui";
 import { getPublishedSubjects } from "@/lib/subjects/queries";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Subjects",

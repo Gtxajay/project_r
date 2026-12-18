@@ -103,8 +103,10 @@ function validateCommonFields(input: {
 
 function revalidateSubjectPaths(slug?: string) {
   revalidatePath("/");
+  revalidatePath("/subjects");
   if (slug) {
     revalidatePath(`/subjects/${slug}`);
+    revalidatePath(`/subjects/${slug}/revise`);
   }
   revalidatePath("/admin");
   revalidatePath("/admin/subjects");

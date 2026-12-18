@@ -11,6 +11,28 @@ export type DbReviewStatus = "reviewed" | "unreviewed";
 
 export type DbPublicationStatus = "draft" | "pending_review" | "published";
 
+export type DbReportReason =
+  | "incorrect_content"
+  | "outdated_material"
+  | "broken_pdf"
+  | "wrong_subject_unit"
+  | "other";
+
+export type DbReportStatus = "open" | "reviewed" | "resolved" | "dismissed";
+
+export interface MaterialReportRow {
+  id: string;
+  material_id: string;
+  reason: DbReportReason;
+  description: string;
+  status: DbReportStatus;
+  reporter_hash: string;
+  admin_note: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
 export interface SubjectRow {
   id: string;
   slug: string;
