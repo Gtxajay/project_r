@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { Badge, Button, EmptyState } from "@/components/ui";
 import type {
   AdminMaterialItem,
   AdminSubjectOption,
@@ -40,15 +41,13 @@ const PUBLICATION_LABELS: Record<DbPublicationStatus, string> = {
   published: "Published",
 };
 
-const PUBLICATION_STYLES: Record<DbPublicationStatus, string> = {
-  draft: "border-border bg-background text-muted",
-  pending_review: "border-amber-200 bg-amber-50 text-amber-800",
-  published: "border-emerald-200 bg-emerald-50 text-emerald-800",
-};
-
-const REVIEW_STYLES: Record<DbReviewStatus, string> = {
-  reviewed: "border-accent-border bg-accent text-primary",
-  unreviewed: "border-border bg-background text-muted",
+const PUBLICATION_BADGE_VARIANTS: Record<
+  DbPublicationStatus,
+  "neutral" | "warning" | "success"
+> = {
+  draft: "neutral",
+  pending_review: "warning",
+  published: "success",
 };
 
 export function AdminMaterialManager({
@@ -74,6 +73,9 @@ export function AdminMaterialManager({
   const [updatingPublicationId, setUpdatingPublicationId] = useState<
     string | null
   >(null);
+  const [confirmUnpublishId, setConfirmUnpublishId] = useState<string | null>(
+    null,
+  );
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [replacementFile, setReplacementFile] = useState<File | null>(null);
   const [isReplacingPdf, setIsReplacingPdf] = useState(false);
@@ -243,6 +245,7 @@ export function AdminMaterialManager({
           ? `Published "${payload?.material?.title ?? item.title}".`
           : `Unpublished "${payload?.material?.title ?? item.title}" to draft.`,
       );
+      setConfirmUnpublishId(null);
       router.refresh();
     } catch {
       setFeedbackError(`Network error while trying to ${action} material.`);
@@ -400,17 +403,59 @@ export function AdminMaterialManager({
       aria-labelledby="manage-materials-heading"
       className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8"
     >
-      <div>
-        <h2
-          id="manage-materials-heading"
-          className="text-2xl font-bold tracking-tight text-foreground"
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2
+            id="manage-materials-heading"
+            className="text-2xl font-bold tracking-tight text-foreground"
+          >
+            Manage Materials
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Review, search, filter, and edit material metadata across all
+            publication states.
+          </p>
+        </div>
+
+        <span
+          title="Review status (Reviewed/Unreviewed) tracks content verification. Publication status (Draft/Pending/Published) controls public visibility. Only Reviewed materials can be Published."
+          className="inline-flex h-6 w-6 cursor-help items-center justify-center rounded-full border border-border bg-background text-xs font-bold text-muted"
         >
-          Manage Materials
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Review, search, filter, and edit material metadata across all
-          publication states.
-        </p>
+          ?
+        </span>
+      </div>
+
+      {/* Status Filter Chips */}
+      <div
+        role="group"
+        aria-label="Filter materials by publication status"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {(
+          [
+            { value: "all", label: "All" },
+            { value: "published", label: "Published" },
+            { value: "draft", label: "Draft" },
+            { value: "pending_review", label: "Pending" },
+          ] as const
+        ).map((chip) => {
+          const active = publicationFilter === chip.value;
+          return (
+            <button
+              key={chip.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setPublicationFilter(chip.value)}
+              className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                active
+                  ? "border-primary bg-primary text-white"
+                  : "border-border bg-background text-foreground hover:border-border-hover hover:bg-accent hover:text-primary"
+              }`}
+            >
+              {chip.label}
+            </button>
+          );
+        })}
       </div>
 
       {feedbackError && (
@@ -542,21 +587,27 @@ export function AdminMaterialManager({
                       <span className="inline-flex rounded-md bg-accent px-2 py-0.5 text-xs font-semibold uppercase text-primary">
                         {MATERIAL_TYPE_LABELS[item.type]}
                       </span>
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${PUBLICATION_STYLES[item.publicationStatus]}`}
+                      <Badge
+                        variant={
+                          PUBLICATION_BADGE_VARIANTS[item.publicationStatus]
+                        }
                       >
                         {PUBLICATION_LABELS[item.publicationStatus]}
-                      </span>
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${REVIEW_STYLES[item.reviewStatus]}`}
+                      </Badge>
+                      <Badge
+                        variant={
+                          item.reviewStatus === "reviewed"
+                            ? "accent"
+                            : "neutral"
+                        }
                       >
                         {item.reviewStatus === "reviewed"
                           ? "Reviewed"
                           : "Unreviewed"}
-                      </span>
-                      <span className="inline-flex rounded-md border border-border bg-surface px-2 py-0.5 text-xs font-medium text-muted">
+                      </Badge>
+                      <Badge variant="neutral">
                         {item.hasPdf ? "PDF attached" : "No PDF"}
-                      </span>
+                      </Badge>
                     </div>
 
                     <h3 className="text-base font-semibold text-foreground">
@@ -582,11 +633,21 @@ export function AdminMaterialManager({
 
                   {!isEditing &&
                     replacingId !== item.id &&
-                    confirmDeleteId !== item.id && (
+                    confirmDeleteId !== item.id &&
+                    confirmUnpublishId !== item.id && (
                       <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
                         <button
                           type="button"
-                          onClick={() => handlePublicationToggle(item)}
+                          onClick={() => {
+                            if (item.publicationStatus === "published") {
+                              setEditingId(null);
+                              setReplacingId(null);
+                              setConfirmDeleteId(null);
+                              setConfirmUnpublishId(item.id);
+                            } else {
+                              void handlePublicationToggle(item);
+                            }
+                          }}
                           disabled={
                             updatingPublicationId === item.id ||
                             (item.publicationStatus !== "published" &&
@@ -688,6 +749,42 @@ export function AdminMaterialManager({
                       </button>
                     </div>
                   </form>
+                )}
+
+                {confirmUnpublishId === item.id && (
+                  <div
+                    role="alertdialog"
+                    aria-labelledby={`unpublish-confirm-${item.id}`}
+                    className="mt-5 flex flex-col justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center"
+                  >
+                    <p
+                      id={`unpublish-confirm-${item.id}`}
+                      className="text-xs font-semibold text-amber-900"
+                    >
+                      Unpublish &ldquo;{item.title}&rdquo; back to Draft? Students
+                      will no longer see it on public pages.
+                    </p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmUnpublishId(null)}
+                        disabled={updatingPublicationId === item.id}
+                        className="rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePublicationToggle(item)}
+                        disabled={updatingPublicationId === item.id}
+                        className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                      >
+                        {updatingPublicationId === item.id
+                          ? "Unpublishing..."
+                          : "Confirm unpublish"}
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {confirmDeleteId === item.id && (
@@ -885,22 +982,20 @@ export function AdminMaterialManager({
           })}
         </div>
       ) : (
-        <div className="rounded-xl border border-border bg-background px-6 py-10 text-center">
-          <p className="text-sm font-medium text-foreground">
-            {materials.length === 0
+        <EmptyState
+          title={
+            materials.length === 0
               ? "No study materials have been uploaded yet."
-              : "No materials match the current search or filters."}
-          </p>
-          {materials.length > 0 && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="mt-4 inline-flex items-center rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
+              : "No materials match the current search or filters."
+          }
+          action={
+            materials.length > 0 ? (
+              <Button variant="secondary" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
       )}
     </section>
   );

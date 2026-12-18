@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminSignOutButton } from "@/components/auth/AdminSignOutButton";
+import { Badge, Card, Container, buttonClasses } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/require-admin";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +16,9 @@ export default async function ProtectedAdminLayout({
 
   if (!auth.authorized) {
     return (
-      <section className="mx-auto flex max-w-lg flex-col items-center px-6 py-20 text-center">
-        <div className="w-full rounded-2xl border border-border bg-surface p-8 shadow-sm">
-          <span className="inline-flex rounded-full border border-red-200 bg-red-50 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-red-800">
-            Access Denied
-          </span>
+      <Container className="flex max-w-lg flex-col items-center py-20 text-center">
+        <Card className="w-full p-8 shadow-sm">
+          <Badge variant="danger">Access Denied</Badge>
 
           <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
             Administrator access required
@@ -33,43 +33,15 @@ export default async function ProtectedAdminLayout({
             <AdminSignOutButton />
             <Link
               href="/"
-              className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className={buttonClasses({ variant: "primary", size: "sm" })}
             >
               Back to Home
             </Link>
           </div>
-        </div>
-      </section>
+        </Card>
+      </Container>
     );
   }
 
-  return (
-    <div className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-      <div className="mb-8 flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface px-6 py-4 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Admin Workspace
-          </p>
-          <p className="mt-0.5 text-sm text-muted">
-            Signed in as{" "}
-            <span className="font-medium text-foreground">
-              {auth.user.email ?? "Administrator"}
-            </span>
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/"
-            className="text-xs font-medium text-muted transition hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            View public site
-          </Link>
-          <AdminSignOutButton />
-        </div>
-      </div>
-
-      {children}
-    </div>
-  );
+  return <AdminShell userEmail={auth.user.email}>{children}</AdminShell>;
 }

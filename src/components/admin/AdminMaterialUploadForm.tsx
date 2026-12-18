@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { Button, EmptyState } from "@/components/ui";
 import type { AdminSubjectOption } from "@/lib/admin/materials";
 import type { DbExamCategory, DbMaterialType } from "@/types/database";
 
@@ -149,10 +150,10 @@ export function AdminMaterialUploadForm({
 
   if (subjects.length === 0) {
     return (
-      <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
-        No subjects found in the database. Create a subject before uploading
-        study materials.
-      </div>
+      <EmptyState
+        title="No subjects available yet."
+        description="Create a subject first before uploading PDF study materials."
+      />
     );
   }
 
@@ -160,11 +161,30 @@ export function AdminMaterialUploadForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8"
+      className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-xs sm:p-8"
     >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h2 className="text-lg font-bold text-foreground">
+            Upload New Study Material PDF
+          </h2>
+          <p className="mt-1 text-xs text-muted">
+            PDFs are stored privately and start as <strong>Draft</strong> +{" "}
+            <strong>Unreviewed</strong>.
+          </p>
+        </div>
+        <span
+          title="New uploads are saved as Draft and Unreviewed. Mark them as Reviewed below before publishing to students."
+          className="inline-flex h-6 w-6 cursor-help items-center justify-center rounded-full border border-border bg-background text-xs font-bold text-muted"
+        >
+          ?
+        </span>
+      </div>
+
       {errorMessage && (
         <div
           role="alert"
+          aria-live="polite"
           className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
         >
           {errorMessage}
@@ -174,6 +194,7 @@ export function AdminMaterialUploadForm({
       {successMessage && (
         <div
           role="status"
+          aria-live="polite"
           className="rounded-lg border border-accent-border bg-accent px-4 py-3 text-sm font-medium text-primary"
         >
           {successMessage}
@@ -228,12 +249,15 @@ export function AdminMaterialUploadForm({
       </div>
 
       <div>
-        <label
-          htmlFor="material-title"
-          className="mb-1.5 block text-sm font-medium text-foreground"
-        >
-          Title
-        </label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label
+            htmlFor="material-title"
+            className="block text-sm font-medium text-foreground"
+          >
+            Title
+          </label>
+          <span className="text-xs text-muted">{title.length}/200</span>
+        </div>
         <input
           id="material-title"
           type="text"
@@ -293,12 +317,15 @@ export function AdminMaterialUploadForm({
       </div>
 
       <div>
-        <label
-          htmlFor="material-description"
-          className="mb-1.5 block text-sm font-medium text-foreground"
-        >
-          Description (optional)
-        </label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label
+            htmlFor="material-description"
+            className="block text-sm font-medium text-foreground"
+          >
+            Description (optional)
+          </label>
+          <span className="text-xs text-muted">{description.length}/2000</span>
+        </div>
         <textarea
           id="material-description"
           rows={3}
@@ -310,36 +337,41 @@ export function AdminMaterialUploadForm({
         />
       </div>
 
+      {/* Drop Zone wrapping the exact same file input */}
       <div>
         <label
           htmlFor="material-pdf-file"
           className="mb-1.5 block text-sm font-medium text-foreground"
         >
-          PDF File (max 49 MB)
+          PDF File
         </label>
-        <input
-          ref={fileInputRef}
-          id="material-pdf-file"
-          type="file"
-          accept=".pdf,application/pdf"
-          required
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          className="block w-full rounded-lg border border-border bg-background px-3.5 py-2 text-sm text-foreground file:mr-4 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary hover:file:bg-accent-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        />
-        <p className="mt-1.5 text-xs text-muted">
-          New materials are saved as <strong>draft</strong> and{" "}
-          <strong>unreviewed</strong>. Publishing is handled separately.
-        </p>
+        <div className="rounded-xl border-2 border-dashed border-border bg-background p-5 transition hover:border-border-hover">
+          <input
+            ref={fileInputRef}
+            id="material-pdf-file"
+            type="file"
+            accept=".pdf,application/pdf"
+            required
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="block w-full text-sm text-foreground file:mr-4 file:rounded-lg file:border-0 file:bg-accent file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-primary hover:file:bg-accent-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          />
+          <p className="mt-2 text-xs text-muted">
+            Accepted: <code>.pdf</code> (<code>application/pdf</code>) · Max
+            size: 49 MB
+            {file ? ` · Selected: ${file.name}` : ""}
+          </p>
+        </div>
       </div>
 
       <div className="flex items-center justify-end gap-3 border-t border-border pt-5">
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+          variant="primary"
+          size="md"
+          loading={isSubmitting}
         >
           {isSubmitting ? "Uploading PDF..." : "Upload PDF Material"}
-        </button>
+        </Button>
       </div>
     </form>
   );

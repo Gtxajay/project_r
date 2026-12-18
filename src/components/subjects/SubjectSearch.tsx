@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Button, EmptyState, Input, Label } from "@/components/ui";
 import type { Subject } from "@/types/subject";
 import { SubjectCard } from "./SubjectCard";
 
@@ -10,11 +11,19 @@ interface SubjectSearchProps {
 
 export function SubjectSearch({ subjects }: SubjectSearchProps) {
   const [search, setSearch] = useState("");
+  const [selectedSemester, setSelectedSemester] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const availableSemesters = Array.from(
+    new Set(subjects.map((subject) => subject.semester)),
+  ).sort((a, b) => a - b);
 
   const normalizedQuery = search.trim().toLowerCase();
 
   const filteredSubjects = subjects.filter((subject) => {
+    if (selectedSemester !== null && subject.semester !== selectedSemester) {
+      return false;
+    }
     if (!normalizedQuery) return true;
     const searchable =
       `${subject.name} ${subject.category} sem ${subject.semester} semester ${subject.semester}`.toLowerCase();
@@ -23,86 +32,94 @@ export function SubjectSearch({ subjects }: SubjectSearchProps) {
 
   function handleClear() {
     setSearch("");
+    setSelectedSemester(null);
     inputRef.current?.focus();
   }
 
-  const resultsMessage = normalizedQuery
-    ? `Showing ${filteredSubjects.length} of ${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"} for "${search.trim()}"`
+  const hasActiveFilters = Boolean(normalizedQuery) || selectedSemester !== null;
+
+  const resultsMessage = hasActiveFilters
+    ? `Showing ${filteredSubjects.length} of ${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"}`
     : `Showing all ${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"}`;
 
   return (
-    <div>
-      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-primary">
-            Browse Resources
-          </p>
-
-          <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground">
-            Explore Subjects
-          </h2>
-
-          <p className="mt-3 text-muted">
-            Find study materials organized by subject and semester.
-          </p>
-        </div>
-
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="w-full sm:max-w-sm">
-          <label
-            htmlFor="subject-search"
-            className="mb-2 block text-sm font-medium text-foreground"
-          >
-            Search subjects
-          </label>
-
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-background px-4 py-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
-            <span aria-hidden="true" className="text-muted">
-              ⌕
-            </span>
-
-            <input
-              ref={inputRef}
-              id="subject-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search Java, DBMS, Sem 3..."
-              className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted"
-            />
-          </div>
+          <Label htmlFor="subject-search">Search subjects</Label>
+          <Input
+            ref={inputRef}
+            id="subject-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search Java, DBMS, Sem 3..."
+          />
         </div>
+
+        <p aria-live="polite" className="text-sm font-medium text-muted">
+          {resultsMessage}
+        </p>
       </div>
 
-      <p
-        aria-live="polite"
-        className="mt-6 text-sm font-medium text-muted"
-      >
-        {resultsMessage}
-      </p>
+      {availableSemesters.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter by semester"
+          className="flex flex-wrap items-center gap-2"
+        >
+          <button
+            type="button"
+            aria-pressed={selectedSemester === null}
+            onClick={() => setSelectedSemester(null)}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              selectedSemester === null
+                ? "border-primary bg-primary text-white"
+                : "border-border bg-surface text-foreground hover:border-border-hover hover:bg-accent hover:text-primary"
+            }`}
+          >
+            All semesters
+          </button>
+
+          {availableSemesters.map((semester) => {
+            const active = selectedSemester === semester;
+            return (
+              <button
+                key={semester}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  setSelectedSemester(active ? null : semester)
+                }
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  active
+                    ? "border-primary bg-primary text-white"
+                    : "border-border bg-surface text-foreground hover:border-border-hover hover:bg-accent hover:text-primary"
+                }`}
+              >
+                Semester {semester}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {filteredSubjects.length > 0 ? (
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filteredSubjects.map((subject) => (
             <SubjectCard key={subject.slug} subject={subject} />
           ))}
         </div>
       ) : (
-        <div className="mt-8 rounded-xl border border-border bg-background px-6 py-12 text-center">
-          <p className="text-base font-medium text-foreground">
-            No matching subjects found for &ldquo;{search.trim()}&rdquo;.
-          </p>
-          <p className="mt-2 text-sm text-muted">
-            Try searching by subject name, category, or semester (for example,
-            &ldquo;Sem 3&rdquo;).
-          </p>
-          <button
-            type="button"
-            onClick={handleClear}
-            className="mt-5 inline-flex items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Clear search
-          </button>
-        </div>
+        <EmptyState
+          title="No matching subjects found."
+          description='Try adjusting your search or semester filter (for example, "Sem 3").'
+          action={
+            <Button variant="secondary" size="sm" onClick={handleClear}>
+              Clear filters
+            </Button>
+          }
+        />
       )}
     </div>
   );

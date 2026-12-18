@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Badge, Button, Card, Container, buttonClasses } from "@/components/ui";
 
 export default function Error({
   reset,
@@ -9,36 +10,34 @@ export default function Error({
   reset: () => void;
 }) {
   return (
-    <section className="mx-auto flex max-w-3xl flex-col items-center px-6 py-24 text-center lg:px-8">
-      <span className="inline-flex rounded-full border border-accent-border bg-accent px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-        Unable to Load Resource
-      </span>
+    <section className="py-20 sm:py-28">
+      <Container className="max-w-xl text-center">
+        <Card className="p-8 shadow-sm sm:p-10">
+          <Badge variant="accent">Unable to Load Resource</Badge>
 
-      <h1 className="mt-6 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-        Something went wrong
-      </h1>
+          <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            Something went wrong
+          </h1>
 
-      <p className="mt-4 max-w-xl text-base leading-7 text-muted">
-        We could not load the requested study materials right now. Please try
-        again in a moment.
-      </p>
+          <p className="mt-4 text-base leading-7 text-muted">
+            We could not load the requested study materials right now. Please
+            try again in a moment.
+          </p>
 
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-        <button
-          type="button"
-          onClick={reset}
-          className="inline-flex items-center rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          Try again
-        </button>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="primary" size="md" onClick={reset}>
+              Try again
+            </Button>
 
-        <Link
-          href="/"
-          className="inline-flex items-center rounded-lg border border-border bg-surface px-5 py-2.5 text-sm font-medium text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          Back to Home
-        </Link>
-      </div>
+            <Link
+              href="/"
+              className={buttonClasses({ variant: "secondary", size: "md" })}
+            >
+              Back to Home
+            </Link>
+          </div>
+        </Card>
+      </Container>
     </section>
   );
 }

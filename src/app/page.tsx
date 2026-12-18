@@ -1,237 +1,383 @@
+import Link from "next/link";
 import { SubjectSearch } from "@/components/subjects/SubjectSearch";
-import { getPublishedSubjects } from "@/lib/subjects/queries";
+import { Badge, Card, Container, EmptyState, buttonClasses } from "@/components/ui";
+import { getExamCoverage } from "@/data/subjects";
+import {
+  getPublishedMaterialCount,
+  getPublishedSubjects,
+  getRecentPublishedMaterials,
+} from "@/lib/subjects/queries";
+import type { DbExamCategory, DbMaterialType } from "@/types/database";
+import type { ExamType } from "@/types/subject";
 
 export const dynamic = "force-dynamic";
 
-const features = [
-  {
-    title: "Unit-wise Notes",
-    description:
-      "Every subject is broken down unit by unit, so you always know exactly what to study next.",
-    icon: (
-      <path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2V5Zm4 3h6M8 12h6" />
-    ),
-  },
-  {
-    title: "CAT 1 & CAT 2 Prep",
-    description:
-      "Focused preparation topics for each continuous assessment test, arranged by priority.",
-    icon: <path d="M9 12l2 2 4-4M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6l8-3Z" />,
-  },
-  {
-    title: "One Organized Place",
-    description:
-      "Syllabus topics and subject resources together, so you spend less time searching.",
-    icon: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
-  },
-];
+const MATERIAL_TYPE_LABELS: Record<DbMaterialType, string> = {
+  pdf: "PDF",
+  notes: "Notes",
+  questions: "Questions",
+  video: "Video",
+  other: "Resource",
+};
+
+const EXAM_CATEGORY_LABELS: Record<DbExamCategory, string> = {
+  cat1: "CAT 1",
+  cat2: "CAT 2",
+  semester: "Semester Exam",
+  unit: "Unit Material",
+  preparation: "Preparation",
+};
 
 export default async function Home() {
-  const subjects = await getPublishedSubjects();
+  const [subjects, materialCount, recentMaterials] = await Promise.all([
+    getPublishedSubjects(),
+    getPublishedMaterialCount(),
+    getRecentPublishedMaterials(6),
+  ]);
+
+  const examTracks: ExamType[] = ["cat1", "cat2", "semester"];
 
   return (
     <>
-      {/* Hero Section */}
-      <section className="relative overflow-hidden">
-        {/* Decorative background */}
+      {/* 1. Hero Section */}
+      <section className="relative overflow-hidden py-16 sm:py-24 lg:py-28">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10"
         >
-          <div className="absolute -top-24 left-1/2 h-112 w-4xl -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
-          <div className="absolute -right-24 top-40 h-72 w-72 rounded-full bg-accent blur-3xl" />
+          <div className="absolute -top-24 right-0 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
           <div
-            className="absolute inset-0 opacity-[0.35]"
+            className="absolute inset-0 opacity-40"
             style={{
               backgroundImage:
-                "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)",
-              backgroundSize: "28px 28px",
-              color: "var(--color-border, #e5e7eb)",
-              maskImage:
-                "radial-gradient(ellipse at top, black 30%, transparent 75%)",
-              WebkitMaskImage:
-                "radial-gradient(ellipse at top, black 30%, transparent 75%)",
+                "radial-gradient(circle at 1px 1px, var(--color-border) 1px, transparent 0)",
+              backgroundSize: "24px 24px",
             }}
           />
         </div>
 
-        <div className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24 lg:px-8 lg:pb-28 lg:pt-32">
-          <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-accent-border bg-accent px-4 py-1.5 text-sm font-medium text-primary shadow-sm">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+        <Container>
+          <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-highlight-border bg-highlight px-3.5 py-1 text-xs font-semibold text-highlight-foreground">
+                CSE Department · Academic Resource Hub
               </span>
-              CSE Academic Resource Hub
-            </span>
 
-            <h1 className="mt-8 text-4xl font-bold leading-[1.1] tracking-tight text-foreground sm:text-5xl lg:text-7xl">
-              Everything you need
-              <br />
-              to prepare <span className="text-primary">better.</span>
-            </h1>
+              <h1 className="mt-6 text-4xl font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl lg:text-[3.75rem]">
+                Everything you need to prepare{" "}
+                <span className="text-primary">better.</span>
+              </h1>
 
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-muted sm:text-lg">
-              Organize your semester with unit-wise study notes, CAT 1 and
-              CAT 2 preparation topics, and subject resources in one
-              structured place.
-            </p>
+              <p className="mt-6 max-w-xl text-base leading-8 text-muted sm:text-lg">
+                Organize your semester with unit-wise study notes, CAT 1 and
+                CAT 2 preparation topics, and verified PDFs in one structured
+                place.
+              </p>
 
-            <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <a
-                href="#subjects"
-                className="group inline-flex items-center gap-2 rounded-xl bg-primary px-7 py-3.5 font-semibold text-white shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary-hover hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Explore Subjects
-                <span
-                  aria-hidden="true"
-                  className="transition-transform group-hover:translate-x-1"
+              <div className="mt-9 flex flex-col gap-3.5 sm:flex-row sm:items-center">
+                <a
+                  href="#subjects"
+                  className={buttonClasses({ variant: "primary", size: "lg" })}
                 >
-                  →
-                </span>
-              </a>
+                  <span>Explore Subjects</span>
+                  <span aria-hidden="true">→</span>
+                </a>
 
-              <a
-                href="#about"
-                className="inline-flex items-center rounded-xl border border-border bg-white px-7 py-3.5 font-semibold text-foreground transition hover:border-primary hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Learn More
-              </a>
+                <Link
+                  href="/about"
+                  className={buttonClasses({
+                    variant: "secondary",
+                    size: "lg",
+                  })}
+                >
+                  About Project_R
+                </Link>
+              </div>
             </div>
 
-            {/* Stats */}
-            <dl className="mx-auto mt-16 grid max-w-xl grid-cols-3 gap-6 border-t border-border pt-8">
-              <div>
-                <dt className="text-sm text-muted">Subjects</dt>
-                <dd className="mt-1 text-2xl font-bold text-foreground sm:text-3xl">
-                  {subjects.length}
-                </dd>
+            {/* Right-side CSS/SVG stacked UI preview (structural UI preview, no fake data) */}
+            <div aria-hidden="true" className="relative mx-auto w-full max-w-md">
+              <div className="rounded-2xl border border-border bg-surface p-5 shadow-md">
+                <div className="flex items-center justify-between border-b border-border pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-white">
+                      PR
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">
+                        Subject Workspace
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        Syllabus &amp; Exam Alignment
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-accent-border bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                    Units 1–5
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-lg border border-accent-border bg-accent/60 p-2.5">
+                    <p className="text-[11px] font-semibold text-primary">
+                      CAT 1
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">2.5 units</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <p className="text-[11px] font-semibold text-foreground">
+                      CAT 2
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">2.5 units</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-2.5">
+                    <p className="text-[11px] font-semibold text-foreground">
+                      Semester
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">All 5 units</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-2.5">
+                  {[1, 2, 3].map((unit) => (
+                    <div
+                      key={unit}
+                      className="flex items-center justify-between rounded-lg border border-border bg-background px-3.5 py-2.5"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] font-bold text-primary">
+                          U{unit}
+                        </span>
+                        <span className="h-2.5 w-28 rounded-full bg-border" />
+                      </div>
+                      <span className="h-2 w-12 rounded-full bg-accent-border" />
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div>
-                <dt className="text-sm text-muted">Exam Tracks</dt>
-                <dd className="mt-1 text-2xl font-bold text-foreground sm:text-3xl">
-                  CAT 1 &amp; 2
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted">Format</dt>
-                <dd className="mt-1 text-2xl font-bold text-foreground sm:text-3xl">
-                  Unit-wise
-                </dd>
-              </div>
-            </dl>
+            </div>
           </div>
-        </div>
+        </Container>
       </section>
 
-      {/* Features Section */}
-      <section className="mx-auto max-w-7xl px-6 pb-20 lg:px-8 lg:pb-28">
-        <div className="grid gap-6 md:grid-cols-3">
-          {features.map((feature) => (
-            <div
-              key={feature.title}
-              className="group rounded-2xl border border-border bg-white p-7 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-accent-border hover:shadow-lg"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-primary transition group-hover:bg-primary group-hover:text-white">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-6 w-6"
-                  aria-hidden="true"
-                >
-                  {feature.icon}
-                </svg>
-              </div>
-              <h3 className="mt-5 text-lg font-semibold text-foreground">
-                {feature.title}
-              </h3>
-              <p className="mt-2 text-sm leading-7 text-muted">
-                {feature.description}
+      {/* 2. Stats Band (Deep Navy) */}
+      <section className="bg-primary py-12 text-white">
+        <Container>
+          <dl className="grid gap-8 sm:grid-cols-3">
+            <div className="rounded-xl border border-white/10 bg-navy-subtle/70 p-6">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-navy-muted">
+                Published Subjects
+              </dt>
+              <dd className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                {subjects.length > 0 ? subjects.length : "Catalog Preparing"}
+              </dd>
+              <p className="mt-1.5 text-xs text-navy-muted">
+                {subjects.length > 0
+                  ? "Organized by semester and department"
+                  : "Subjects are currently being reviewed"}
               </p>
             </div>
-          ))}
-        </div>
+
+            <div className="rounded-xl border border-white/10 bg-navy-subtle/70 p-6">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-navy-muted">
+                Verified Materials
+              </dt>
+              <dd className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                {materialCount > 0 ? materialCount : "Review In Progress"}
+              </dd>
+              <p className="mt-1.5 text-xs text-navy-muted">
+                {materialCount > 0
+                  ? "Published PDFs, notes, and question sets"
+                  : "Notes and PDFs publish after review"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-navy-subtle/70 p-6">
+              <dt className="text-xs font-semibold uppercase tracking-wider text-navy-muted">
+                Exam Preparation
+              </dt>
+              <dd className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+                3 Exam Tracks
+              </dd>
+              <p className="mt-1.5 text-xs text-navy-muted">
+                CAT 1, CAT 2, and Semester Examination
+              </p>
+            </div>
+          </dl>
+        </Container>
       </section>
 
-      {/* Subjects Section */}
+      {/* 3. Exam Preparation Tracks */}
+      <section id="exam-tracks" className="scroll-mt-20 py-16 sm:py-20">
+        <Container>
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Syllabus Structure
+            </p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              Exam preparation tracks
+            </h2>
+            <p className="mt-3 text-base leading-7 text-muted">
+              Every subject follows a consistent unit breakdown so you can focus
+              on the exact syllabus portion for each assessment.
+            </p>
+          </div>
+
+          <div className="mt-8 grid gap-6 md:grid-cols-3">
+            {examTracks.map((exam) => {
+              const coverage = getExamCoverage(exam);
+
+              return (
+                <Card
+                  key={exam}
+                  interactive
+                  className="relative overflow-hidden pt-7"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-[3px] bg-primary"
+                  />
+                  <Badge variant="accent">{coverage.label}</Badge>
+                  <h3 className="mt-4 text-lg font-bold text-foreground">
+                    {coverage.summary}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    Mapped across {coverage.units.length}{" "}
+                    {coverage.units.length === 1 ? "unit" : "units"} inside each
+                    subject page.
+                  </p>
+                </Card>
+              );
+            })}
+          </div>
+        </Container>
+      </section>
+
+      {/* 4. Subject Discovery */}
       <section
         id="subjects"
         className="scroll-mt-20 border-y border-border bg-surface py-16 sm:py-24"
       >
-        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        <Container>
           <div className="mb-10 max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-wider text-primary">
-              Subjects
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              Browse Resources
             </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
               Find your subject, start preparing.
             </h2>
-            <p className="mt-3 leading-7 text-muted">
-              Search by subject name to jump straight to notes and
-              exam topics.
+            <p className="mt-3 text-base leading-7 text-muted">
+              Search by subject name, category, or semester to jump straight to
+              notes and exam topics.
             </p>
           </div>
 
           {subjects.length > 0 ? (
             <SubjectSearch subjects={subjects} />
           ) : (
-            <div className="rounded-xl border border-border bg-background px-6 py-12 text-center">
-              <p className="text-base font-medium text-foreground">
-                No published subjects are available right now.
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                Subjects and study materials will appear here once they are
-                reviewed and published for the semester.
-              </p>
-            </div>
+            <EmptyState
+              title="No published subjects are available right now."
+              description="Subjects and study materials will appear here once they are reviewed and published for the semester."
+            />
           )}
-        </div>
+        </Container>
       </section>
 
-      {/* About Section */}
-      <section id="about" className="scroll-mt-20 py-16 sm:py-24">
-        <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-3xl bg-primary px-8 py-12 text-white shadow-xl sm:px-14 sm:py-16">
-            {/* Decorative circles */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-white/10"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 right-24 h-56 w-56 rounded-full bg-white/5"
-            />
-
-            <div className="relative">
-              <p className="text-sm font-semibold uppercase tracking-wider text-accent">
-                About Project_R
+      {/* 5. Recently Added Materials (hidden if none) */}
+      {recentMaterials.length > 0 && (
+        <section className="py-16 sm:py-20">
+          <Container>
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Latest Updates
               </p>
-
-              <h2 className="mt-4 max-w-2xl text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-                Making academic resources easier to find.
+              <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                Recently added materials
               </h2>
-
-              <p className="mt-5 max-w-2xl leading-8 text-white/85">
-                Project_R brings unit-wise notes, syllabus topics, and exam
-                preparation materials together for CSE students in an
-                organized space, helping you spend less time searching and
-                more time studying.
-              </p>
-
-              <p className="mt-8 max-w-2xl border-t border-white/20 pt-5 text-sm leading-6 text-white/75">
-                <span className="font-semibold text-white">Note:</span>{" "}
-                Important questions are carefully selected
-                preparation resources based on previous exam patterns and
-                subject insights. They are intended to
-                guide your preparation, not guarantee examination questions.
+              <p className="mt-3 text-base leading-7 text-muted">
+                Newly published notes, PDFs, and question sets across active
+                subjects.
               </p>
             </div>
-          </div>
-        </div>
+
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {recentMaterials.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/subjects/${item.subjectSlug}`}
+                  className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-6 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="accent">
+                        {MATERIAL_TYPE_LABELS[item.type]}
+                      </Badge>
+                      <Badge variant="neutral">
+                        {EXAM_CATEGORY_LABELS[item.examCategory]}
+                      </Badge>
+                    </div>
+
+                    <h3 className="mt-4 text-base font-semibold text-foreground">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-1.5 text-xs font-medium text-muted">
+                      {item.subjectName} · Semester {item.subjectSemester}
+                      {item.lastUpdated
+                        ? ` · Updated ${item.lastUpdated}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center gap-1 border-t border-border pt-3.5 text-xs font-semibold text-primary">
+                    <span>Open subject</span>
+                    <span
+                      aria-hidden="true"
+                      className="transition-transform duration-200 group-hover:translate-x-1"
+                    >
+                      →
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 6. Closing CTA Band */}
+      <section className="border-t border-border bg-surface-subtle/70 py-14 sm:py-16">
+        <Container>
+          <Card className="flex flex-col justify-between gap-6 p-8 sm:flex-row sm:items-center sm:p-10">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Ready to Study
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Organized semester prep, without the clutter.
+              </h2>
+              <p className="mt-2.5 text-sm leading-6 text-muted">
+                Important questions are preparation resources, not predictions
+                of the examination paper.
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              <a
+                href="#subjects"
+                className={buttonClasses({ variant: "primary", size: "md" })}
+              >
+                Explore Subjects →
+              </a>
+              <Link
+                href="/about"
+                className={buttonClasses({ variant: "secondary", size: "md" })}
+              >
+                About Project_R
+              </Link>
+            </div>
+          </Card>
+        </Container>
       </section>
     </>
   );

@@ -4,12 +4,25 @@ import { cache } from "react";
 import { mapSubject } from "@/lib/subjects/mappers";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type {
+  DbExamCategory,
+  DbMaterialType,
   MaterialRow,
   SubjectRow,
   UnitRow,
   YoutubeResourceRow,
 } from "@/types/database";
 import type { Subject } from "@/types/subject";
+
+export interface RecentPublishedMaterial {
+  id: string;
+  title: string;
+  type: DbMaterialType;
+  examCategory: DbExamCategory;
+  lastUpdated?: string;
+  subjectName: string;
+  subjectSlug: string;
+  subjectSemester: number;
+}
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -176,3 +189,113 @@ export const getPublishedSubjectBySlug = cache(
 
   return mapSubject(subjectRow, unitRows, materialRows, youtubeRows);
 });
+
+export async function getPublishedMaterialCount(): Promise<number> {
+  const supabase = getSupabaseServerClient();
+
+  const { data: publishedSubjects, error: subjectsError } = await supabase
+    .from("subjects")
+    .select("id")
+    .eq("is_published", true)
+    .eq("is_sample", false)
+    .returns<Pick<SubjectRow, "id">[]>();
+
+  if (subjectsError) {
+    throw new Error(
+      `Failed to fetch published subjects for count: ${subjectsError.message}`,
+    );
+  }
+
+  const subjectIds = (publishedSubjects ?? []).map((row) => row.id);
+  if (subjectIds.length === 0) {
+    return 0;
+  }
+
+  const { count, error } = await supabase
+    .from("materials")
+    .select("id", { count: "exact", head: true })
+    .in("subject_id", subjectIds)
+    .eq("publication_status", "published");
+
+  if (error) {
+    throw new Error(
+      `Failed to count published materials: ${error.message}`,
+    );
+  }
+
+  return count ?? 0;
+}
+
+export async function getRecentPublishedMaterials(
+  limit: number = 6,
+): Promise<RecentPublishedMaterial[]> {
+  const supabase = getSupabaseServerClient();
+
+  const { data: publishedSubjects, error: subjectsError } = await supabase
+    .from("subjects")
+    .select("id, slug, name, semester")
+    .eq("is_published", true)
+    .eq("is_sample", false)
+    .returns<Pick<SubjectRow, "id" | "slug" | "name" | "semester">[]>();
+
+  if (subjectsError) {
+    throw new Error(
+      `Failed to fetch published subjects for recent materials: ${subjectsError.message}`,
+    );
+  }
+
+  const subjectsById = new Map(
+    (publishedSubjects ?? []).map((row) => [row.id, row] as const),
+  );
+  if (subjectsById.size === 0) {
+    return [];
+  }
+
+  const { data: materials, error: materialsError } = await supabase
+    .from("materials")
+    .select(
+      "id, subject_id, title, type, exam_category, last_updated, created_at",
+    )
+    .in("subject_id", Array.from(subjectsById.keys()))
+    .eq("publication_status", "published")
+    .order("created_at", { ascending: false })
+    .limit(limit)
+    .returns<
+      Pick<
+        MaterialRow,
+        | "id"
+        | "subject_id"
+        | "title"
+        | "type"
+        | "exam_category"
+        | "last_updated"
+        | "created_at"
+      >[]
+    >();
+
+  if (materialsError) {
+    throw new Error(
+      `Failed to fetch recent published materials: ${materialsError.message}`,
+    );
+  }
+
+  return (materials ?? []).flatMap((row) => {
+    const subject = subjectsById.get(row.subject_id);
+    if (!subject) {
+      return [];
+    }
+
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        type: row.type,
+        examCategory: row.exam_category,
+        lastUpdated: row.last_updated ?? undefined,
+        subjectName: subject.name,
+        subjectSlug: subject.slug,
+        subjectSemester: subject.semester,
+      },
+    ];
+  });
+}

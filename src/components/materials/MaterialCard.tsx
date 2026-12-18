@@ -1,5 +1,11 @@
+import { Badge, buttonClasses } from "@/components/ui";
 import { isValidStoragePath } from "@/lib/storage/paths";
-import type { ExamCategory, Material, MaterialType, ReviewStatus } from "@/types/subject";
+import type {
+  ExamCategory,
+  Material,
+  MaterialType,
+  ReviewStatus,
+} from "@/types/subject";
 
 interface MaterialCardProps {
   material: Material;
@@ -26,11 +32,6 @@ const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   unreviewed: "Unreviewed",
 };
 
-const REVIEW_STATUS_STYLES: Record<ReviewStatus, string> = {
-  reviewed: "border-accent-border bg-accent text-primary",
-  unreviewed: "border-border bg-background text-muted",
-};
-
 export function MaterialCard({ material }: MaterialCardProps) {
   const scopeLabel = material.unitNumber
     ? `Unit ${material.unitNumber} · ${EXAM_LABELS[material.examCategory]}`
@@ -39,18 +40,23 @@ export function MaterialCard({ material }: MaterialCardProps) {
   const hasExternalUrl = Boolean(material.href);
 
   return (
-    <article className="flex flex-col justify-between rounded-xl border border-border bg-surface p-6 transition hover:border-border-hover">
-      <div>
+    <article className="relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-surface p-6 shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-sm">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-[3px] bg-primary/75"
+      />
+
+      <div className="pt-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center rounded-md bg-accent px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
             {TYPE_LABELS[material.type]}
           </span>
 
-          <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${REVIEW_STATUS_STYLES[material.reviewStatus]}`}
+          <Badge
+            variant={material.reviewStatus === "reviewed" ? "accent" : "neutral"}
           >
             {REVIEW_STATUS_LABELS[material.reviewStatus]}
-          </span>
+          </Badge>
         </div>
 
         <p className="mt-4 text-xs font-medium uppercase tracking-wider text-muted">
@@ -74,14 +80,14 @@ export function MaterialCard({ material }: MaterialCardProps) {
         </span>
 
         {hasValidPdf || hasExternalUrl ? (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {hasValidPdf && (
               <>
                 <a
                   href={`/materials/${material.id}/file`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 font-semibold text-white transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className={buttonClasses({ variant: "primary", size: "sm" })}
                 >
                   <span>View PDF</span>
                   <span aria-hidden="true">↗</span>
@@ -90,7 +96,7 @@ export function MaterialCard({ material }: MaterialCardProps) {
                   href={`/materials/${material.id}/file?download=1`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-semibold text-primary transition hover:border-border-hover hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className={buttonClasses({ variant: "secondary", size: "sm" })}
                 >
                   <span>Download</span>
                   <span aria-hidden="true">↓</span>

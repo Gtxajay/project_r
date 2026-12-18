@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { MaterialCard } from "@/components/materials/MaterialCard";
+import { Badge, Card, Container } from "@/components/ui";
 import { getExamCoverage, getExamUnits } from "@/data/subjects";
 import { getPublishedSubjectBySlug } from "@/lib/subjects/queries";
 import type { ExamType, Material, UnitPortion } from "@/types/subject";
@@ -38,36 +40,83 @@ export async function generateMetadata({
 
 function EmptySectionState({ message }: { message: string }) {
   return (
-    <div className="rounded-xl border border-border bg-surface px-6 py-8 text-sm leading-6 text-muted">
+    <Card className="bg-surface/80 py-8 text-sm leading-6 text-muted shadow-none">
       {message}
+    </Card>
+  );
+}
+
+function SectionHeading({
+  id,
+  eyebrow,
+  title,
+  subtitle,
+  icon,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  icon: ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex items-start gap-4">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent-border bg-accent text-primary">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-5 w-5"
+          aria-hidden="true"
+        >
+          {icon}
+        </svg>
+      </div>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+          {eyebrow}
+        </p>
+        <h2
+          id={`${id}-heading`}
+          className="mt-1 text-2xl font-bold tracking-tight text-foreground"
+        >
+          {title}
+        </h2>
+        <p className="mt-1 text-sm text-muted">{subtitle}</p>
+      </div>
     </div>
   );
 }
 
 function MaterialGroupSection({
   id,
+  eyebrow,
   title,
   subtitle,
+  icon,
   materials,
   emptyMessage,
 }: {
   id: string;
+  eyebrow: string;
   title: string;
   subtitle: string;
+  icon: ReactNode;
   materials: Material[];
   emptyMessage: string;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-8">
-      <div className="mb-5">
-        <h2
-          id={`${id}-heading`}
-          className="text-2xl font-bold tracking-tight text-foreground"
-        >
-          {title}
-        </h2>
-        <p className="mt-1.5 text-sm text-muted">{subtitle}</p>
-      </div>
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-32">
+      <SectionHeading
+        id={id}
+        eyebrow={eyebrow}
+        title={title}
+        subtitle={subtitle}
+        icon={icon}
+      />
 
       {materials.length > 0 ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -108,7 +157,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
     <div className="pb-20">
       {/* Subject Header */}
       <section className="border-b border-border bg-surface py-12 sm:py-16">
-        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        <Container>
           <nav aria-label="Breadcrumb" className="text-sm text-muted">
             <ol className="flex flex-wrap items-center gap-2">
               <li>
@@ -122,7 +171,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
               <li aria-hidden="true">/</li>
               <li>
                 <Link
-                  href="/#subjects"
+                  href="/subjects"
                   className="rounded-sm transition hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Subjects
@@ -135,16 +184,14 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
             </ol>
           </nav>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <span className="inline-flex rounded-full border border-accent-border bg-accent px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-primary">
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <Badge variant="accent" className="uppercase tracking-wider">
               {subject.category}
-            </span>
-            <span className="inline-flex rounded-full border border-border bg-background px-3.5 py-1 text-xs font-medium text-muted">
-              Semester {subject.semester}
-            </span>
-            <span className="inline-flex rounded-full border border-border bg-background px-3.5 py-1 text-xs font-medium text-muted">
+            </Badge>
+            <Badge variant="neutral">Semester {subject.semester}</Badge>
+            <Badge variant="neutral">
               Academic Year {subject.academicYear}
-            </span>
+            </Badge>
           </div>
 
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
@@ -159,47 +206,48 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
             Important questions are preparation resources, not predictions of
             the examination paper.
           </p>
+        </Container>
+      </section>
 
-          {/* Section Quick Links */}
-          <nav
-            aria-label="Subject sections"
-            className="mt-8 flex flex-wrap gap-2.5"
-          >
+      {/* Sticky In-Page Section Nav */}
+      <nav
+        aria-label="Subject sections"
+        className="sticky top-[65px] z-20 border-b border-border bg-background/95 backdrop-blur-xs sm:top-[73px]"
+      >
+        <Container>
+          <div className="flex items-center gap-2 overflow-x-auto py-3">
             {[
               { href: "#cat-1", label: "CAT 1" },
               { href: "#cat-2", label: "CAT 2" },
-              { href: "#semester-exam", label: "Semester Exam" },
-              { href: "#unit-wise", label: "Unit-wise Materials" },
-              { href: "#preparation-notes", label: "Preparation Notes" },
-              { href: "#youtube-resources", label: "YouTube Resources" },
+              { href: "#semester-exam", label: "Semester" },
+              { href: "#unit-wise", label: "Units" },
+              { href: "#preparation-notes", label: "Notes" },
+              { href: "#youtube-resources", label: "YouTube" },
             ].map((item) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition hover:border-border-hover hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="shrink-0 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground transition hover:border-border-hover hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {item.label}
               </a>
             ))}
-          </nav>
-        </div>
-      </section>
+          </div>
+        </Container>
+      </nav>
 
-      <div className="mx-auto mt-12 max-w-7xl space-y-14 px-6 lg:px-8">
+      <Container className="mt-12 space-y-16">
         {/* Exam Coverage Explanation */}
         <section aria-labelledby="exam-coverage-heading">
-          <div className="mb-5">
-            <h2
-              id="exam-coverage-heading"
-              className="text-2xl font-bold tracking-tight text-foreground"
-            >
-              Exam Syllabus Coverage
-            </h2>
-            <p className="mt-1.5 text-sm text-muted">
-              Standard unit breakdown across CAT 1 (first 2.5 units), CAT 2
-              (remaining 2.5 units), and the Semester Examination (all 5 units).
-            </p>
-          </div>
+          <SectionHeading
+            id="exam-coverage"
+            eyebrow="Syllabus Alignment"
+            title="Exam Syllabus Coverage"
+            subtitle="Standard unit breakdown across CAT 1 (first 2.5 units), CAT 2 (remaining 2.5 units), and the Semester Examination (all 5 units)."
+            icon={
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2" />
+            }
+          />
 
           <div className="grid gap-5 md:grid-cols-3">
             {examTypes.map((exam) => {
@@ -207,14 +255,13 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
               const coveredUnits = getExamUnits(subject, exam);
 
               return (
-                <article
-                  key={exam}
-                  className="rounded-xl border border-border bg-surface p-6"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                    {coverage.label}
-                  </p>
-                  <p className="mt-1.5 text-sm font-medium text-foreground">
+                <Card key={exam} className="relative overflow-hidden pt-7">
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-[3px] bg-primary"
+                  />
+                  <Badge variant="accent">{coverage.label}</Badge>
+                  <p className="mt-3 text-sm font-semibold text-foreground">
                     {coverage.summary}
                   </p>
 
@@ -231,7 +278,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                             </span>{" "}
                             {unit.title}
                           </span>
-                          <span className="shrink-0 rounded-md bg-background px-2 py-0.5 text-xs font-medium text-muted">
+                          <span className="shrink-0 rounded-md bg-surface-subtle px-2 py-0.5 text-xs font-medium text-muted">
                             {PORTION_LABELS[portion]}
                           </span>
                         </li>
@@ -242,7 +289,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                       No units published for this exam portion yet.
                     </p>
                   )}
-                </article>
+                </Card>
               );
             })}
           </div>
@@ -251,48 +298,49 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
         {/* CAT 1 Important Questions */}
         <MaterialGroupSection
           id="cat-1"
+          eyebrow="First Internal"
           title="CAT 1 Important Questions"
           subtitle="Preparation materials aligned to Units 1, 2, and the first half of Unit 3."
+          icon={<path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6l8-3Z" />}
           materials={cat1Materials}
-          emptyMessage="Verified CAT 1 important question sets and unit notes for this subject will appear here once reviewed."
+          emptyMessage="Verified CAT 1 important question sets and unit notes for this subject will appear here once reviewed and published."
         />
 
         {/* CAT 2 Important Questions */}
         <MaterialGroupSection
           id="cat-2"
+          eyebrow="Second Internal"
           title="CAT 2 Important Questions"
           subtitle="Preparation materials aligned to the second half of Unit 3, Unit 4, and Unit 5."
+          icon={<path d="M9 12l2 2 4-4M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6l8-3Z" />}
           materials={cat2Materials}
-          emptyMessage="Verified CAT 2 important question sets and unit notes for this subject will appear here once reviewed."
+          emptyMessage="Verified CAT 2 important question sets and unit notes for this subject will appear here once reviewed and published."
         />
 
         {/* Semester Examination */}
         <MaterialGroupSection
           id="semester-exam"
+          eyebrow="Full Syllabus"
           title="Semester Examination"
           subtitle="Comprehensive revision packs and full-syllabus preparation resources covering Units 1–5."
+          icon={<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5V5a2 2 0 0 1 2-2h14v18H6.5A2.5 2.5 0 0 1 4 19.5Z" />}
           materials={semesterMaterials}
-          emptyMessage="Consolidated semester examination reference packs and past-pattern practice topics will appear here once published."
+          emptyMessage="Consolidated semester examination reference packs and practice topics will appear here once published."
         />
 
         {/* Unit-wise Materials */}
         <section
           id="unit-wise"
           aria-labelledby="unit-wise-heading"
-          className="scroll-mt-8"
+          className="scroll-mt-32"
         >
-          <div className="mb-5">
-            <h2
-              id="unit-wise-heading"
-              className="text-2xl font-bold tracking-tight text-foreground"
-            >
-              Unit-wise Materials
-            </h2>
-            <p className="mt-1.5 text-sm text-muted">
-              Syllabus unit breakdown with key topics, diagram slots, and
-              unit-level resources.
-            </p>
-          </div>
+          <SectionHeading
+            id="unit-wise"
+            eyebrow="Unit Breakdown"
+            title="Unit-wise Materials"
+            subtitle="Syllabus unit breakdown with key topics, diagram notes, and unit-level resources."
+            icon={<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2V5Zm4 3h6M8 12h6" />}
+          />
 
           {subject.units.length > 0 ? (
             <div className="space-y-6">
@@ -305,19 +353,14 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                 );
 
                 return (
-                  <article
-                    key={unit.number}
-                    className="rounded-xl border border-border bg-surface p-6 sm:p-7"
-                  >
+                  <Card key={unit.number} className="sm:p-7">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="inline-flex rounded-md bg-accent px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
                         Unit {unit.number}
                       </span>
 
                       {unit.isSample && (
-                        <span className="inline-flex rounded-full border border-accent-border bg-accent/60 px-3 py-0.5 text-xs font-medium text-primary">
-                          Sample content
-                        </span>
+                        <Badge variant="accent">Sample content</Badge>
                       )}
                     </div>
 
@@ -342,7 +385,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                           </ul>
                         ) : (
                           <p className="mt-3 text-sm text-muted">
-                            Unit topic breakdown has not been added yet.
+                            Unit topic breakdown will appear here once added.
                           </p>
                         )}
                       </div>
@@ -360,8 +403,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                         ) : (
                           <p className="mt-3 text-sm text-muted">
                             Architecture diagrams and process flow notes for
-                            Unit {unit.number} will be listed here when
-                            available.
+                            Unit {unit.number} will appear here when available.
                           </p>
                         )}
                       </div>
@@ -399,7 +441,7 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                                   href={video.href}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
+                                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                                 >
                                   Watch video <span aria-hidden="true">↗</span>
                                 </a>
@@ -409,64 +451,60 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                         </div>
                       ) : (
                         <p className="mt-2 text-sm text-muted">
-                          No unit-specific PDFs, notes, or video links are
-                          attached to Unit {unit.number} yet.
+                          Unit-specific PDFs, notes, and video links for Unit{" "}
+                          {unit.number} will appear here once published.
                         </p>
                       )}
                     </div>
-                  </article>
+                  </Card>
                 );
               })}
             </div>
           ) : (
-            <EmptySectionState message="Unit outlines for this subject have not been published yet." />
+            <EmptySectionState message="Unit outlines for this subject will appear here once published." />
           )}
         </section>
 
         {/* Preparation Notes */}
         <MaterialGroupSection
           id="preparation-notes"
+          eyebrow="Quick Revision"
           title="Preparation Notes"
           subtitle="Formula sheets, quick-reference summaries, and faculty-reviewed study guides."
+          icon={<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />}
           materials={preparationMaterials}
-          emptyMessage="Quick-revision sheets, formula references, and exam preparation guides for this subject will appear here once curated."
+          emptyMessage="Quick-revision sheets, formula references, and exam preparation guides for this subject will appear here once published."
         />
 
         {/* Recommended YouTube Resources */}
         <section
           id="youtube-resources"
           aria-labelledby="youtube-resources-heading"
-          className="scroll-mt-8"
+          className="scroll-mt-32"
         >
-          <div className="mb-5">
-            <h2
-              id="youtube-resources-heading"
-              className="text-2xl font-bold tracking-tight text-foreground"
-            >
-              Recommended YouTube Resources
-            </h2>
-            <p className="mt-1.5 text-sm text-muted">
-              Curated video lectures and topic walkthroughs mapped to the
-              syllabus.
-            </p>
-          </div>
+          <SectionHeading
+            id="youtube-resources"
+            eyebrow="Video Walkthroughs"
+            title="Recommended YouTube Resources"
+            subtitle="Curated video lectures and topic playlists mapped to the syllabus."
+            icon={<path d="M22 12s0-4.5-.6-6.4a2.5 2.5 0 0 0-1.8-1.8C17.7 3.2 12 3.2 12 3.2s-5.7 0-7.6.6a2.5 2.5 0 0 0-1.8 1.8C2 7.5 2 12 2 12s0 4.5.6 6.4a2.5 2.5 0 0 0 1.8 1.8c1.9.6 7.6.6 7.6.6s5.7 0 7.6-.6a2.5 2.5 0 0 0 1.8-1.8C22 16.5 22 12 22 12ZM10 15V9l5 3-5 3Z" />}
+          />
 
           {subject.youtubeResources.length > 0 ? (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {subject.youtubeResources.map((resource) => (
-                <article
+                <Card
                   key={resource.id}
-                  className="flex flex-col justify-between rounded-xl border border-border bg-surface p-6"
+                  interactive
+                  className="flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex rounded-md bg-accent px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
-                        YouTube
-                      </span>
+                      <Badge variant="accent">YouTube</Badge>
                       {resource.unitNumber && (
-                        <span className="text-xs font-medium text-muted">
+                        <Badge variant="neutral">
                           Unit {resource.unitNumber}
-                        </span>
+                        </Badge>
                       )}
                     </div>
 
@@ -502,14 +540,14 @@ export default async function SubjectDetailPage({ params }: SubjectPageProps) {
                       </span>
                     )}
                   </div>
-                </article>
+                </Card>
               ))}
             </div>
           ) : (
-            <EmptySectionState message="Vetted YouTube lecture playlists and topic walkthroughs for this subject will appear here once reviewed." />
+            <EmptySectionState message="Vetted YouTube lecture playlists and topic walkthroughs for this subject will appear here once published." />
           )}
         </section>
-      </div>
+      </Container>
     </div>
   );
 }

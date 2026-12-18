@@ -8,6 +8,7 @@ import {
   toggleSubjectPublicationAction,
   updateSubjectAction,
 } from "@/app/admin/(protected)/subjects/actions";
+import { Badge, EmptyState } from "@/components/ui";
 import type { AdminSubjectItem } from "@/lib/admin/subjects";
 
 interface AdminSubjectManagerProps {
@@ -36,6 +37,12 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
   const [editDescription, setEditDescription] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
+  // Search & filter state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "published" | "draft"
+  >("all");
+
   // Publish & Delete state
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -45,6 +52,21 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
   // Shared feedback
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredSubjects = subjects.filter((item) => {
+    if (statusFilter === "published" && !item.isPublished) return false;
+    if (statusFilter === "draft" && item.isPublished) return false;
+    if (
+      normalizedSearch &&
+      !`${item.name} ${item.slug} ${item.category}`
+        .toLowerCase()
+        .includes(normalizedSearch)
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -368,22 +390,65 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
         aria-labelledby="manage-subjects-heading"
         className="space-y-4 rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8"
       >
-        <div>
-          <h2
-            id="manage-subjects-heading"
-            className="text-xl font-bold tracking-tight text-foreground"
-          >
-            All Subjects ({subjects.length})
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Manage published and unpublished subjects. Slugs cannot be changed
-            after creation.
-          </p>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h2
+              id="manage-subjects-heading"
+              className="text-xl font-bold tracking-tight text-foreground"
+            >
+              All Subjects ({filteredSubjects.length})
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Manage published and unpublished subjects. Slugs cannot be changed
+              after creation.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <input
+              type="search"
+              aria-label="Search subjects by name or slug"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search subjects..."
+              className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
+            />
+            <div
+              role="group"
+              aria-label="Filter subjects by status"
+              className="flex flex-wrap gap-1.5"
+            >
+              {(
+                [
+                  { value: "all", label: "All" },
+                  { value: "published", label: "Published" },
+                  { value: "draft", label: "Draft" },
+                ] as const
+              ).map((chip) => {
+                const active = statusFilter === chip.value;
+                return (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(chip.value)}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      active
+                        ? "border-primary bg-primary text-white"
+                        : "border-border bg-background text-foreground hover:border-border-hover hover:bg-accent hover:text-primary"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {subjects.length > 0 ? (
+        {filteredSubjects.length > 0 ? (
           <div className="space-y-4">
-            {subjects.map((item) => {
+            {filteredSubjects.map((item) => {
               const isEditing = editingId === item.id;
               const hasRelated =
                 item.unitCount > 0 ||
@@ -399,18 +464,14 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                            item.isPublished
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                              : "border-border bg-surface text-muted"
-                          }`}
+                        <Badge
+                          variant={item.isPublished ? "success" : "neutral"}
                         >
                           {item.isPublished ? "Published" : "Unpublished"}
-                        </span>
-                        <span className="inline-flex rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-primary">
+                        </Badge>
+                        <Badge variant="accent">
                           Semester {item.semester}
-                        </span>
+                        </Badge>
                         <span className="text-xs font-medium text-muted">
                           {item.category} · {item.academicYear}
                         </span>
@@ -690,9 +751,10 @@ export function AdminSubjectManager({ subjects }: AdminSubjectManagerProps) {
             })}
           </div>
         ) : (
-          <p className="rounded-xl border border-border bg-background px-6 py-8 text-center text-sm text-muted">
-            No subjects found. Create one above to get started.
-          </p>
+          <EmptyState
+            title="No subjects found."
+            description="Create a subject above to start organizing units and study materials."
+          />
         )}
       </section>
     </div>
