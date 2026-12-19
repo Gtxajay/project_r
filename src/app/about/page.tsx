@@ -120,7 +120,7 @@ export default function AboutPage() {
               {FEATURED_LEAD.name} is the mastermind behind many clever ideas, always finding creative ways to get things done without getting caught.
               his confidence and problem-solving skills are always running at full capacity.
 
-              He also has a unique talent for predicting the future, with an impressive success rate of approximately 10%!
+              He also has a unique talent for predicting the future, with an impressive success rate of approximately 89%!
 
             </p>
             <p className="text-base leading-7 text-muted">
