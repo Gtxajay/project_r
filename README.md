@@ -56,13 +56,30 @@ College study materials are often fragmented across messaging threads, shared dr
 
 ## Technology Stack
 
-| Layer | Technology |
-|---|---|
-| **Framework** | Next.js 16.5.2 (App Router, Turbopack) |
-| **UI & Styling** | React 19.3.1, TypeScript 5, Tailwind CSS v4 (`@theme inline`) |
-| **Database & Storage** | Supabase Postgres (RLS), Private Supabase Storage (`study-materials`), `@supabase/supabase-js` |
-| **Authentication** | Supabase Auth (Email/Password) via `@supabase/ssr` |
-| **Tooling & Hosting** | ESLint 10, Node.js `node:test`, Vercel |
+Project_R uses **Next.js** for both frontend rendering and server-side backend endpoints, paired with **Supabase** for managed PostgreSQL, authentication, and private file storage.
+
+### Frontend
+- Next.js 16.5.2 (App Router, Turbopack)
+- React 19.3.1
+- TypeScript 5
+- Tailwind CSS v4 (`@theme inline`)
+
+### Backend
+- Next.js Route Handlers (server-side API endpoints)
+- Supabase Auth (Email/Password)
+- `@supabase/ssr`
+- Server-side validation and business logic
+
+### Database & Storage
+- Supabase PostgreSQL
+- Row Level Security (RLS)
+- Private Supabase Storage (`study-materials`)
+- `@supabase/supabase-js`
+
+### Development & Deployment
+- ESLint 10
+- Node.js `node:test`
+- Vercel
 
 ---
 
